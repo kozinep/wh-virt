@@ -83,7 +83,7 @@
       <section class="home-hero container">
         <div class="eyebrow"><span class="pulse-dot"></span> интерактивный курс · по книгам, а не по слухам</div>
         <h1>Академия <span class="grad-amber">Архитектора</span></h1>
-        <p class="lead">Двенадцать модулей: семь базовых по архитектуре и пять по AI-системам — от LLM и RAG до агентов, evals и безопасности. Каждое утверждение — со ссылкой на книгу и страницу.</p>
+        <p class="lead">Тринадцать модулей: семь базовых по архитектуре и шесть по AI-системам — от LLM и RAG до агентов, evals, безопасности и GenAI System Design. Каждое утверждение — со ссылкой на книгу и страницу.</p>
         <div class="home-actions">
           <a class="btn primary" href="${lastMod ? 'lesson.html?m=' + encodeURIComponent(lastMod.id) : '#route'}">${percent > 0 || lastMod ? 'Продолжить маршрут' : 'Начать маршрут'}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>

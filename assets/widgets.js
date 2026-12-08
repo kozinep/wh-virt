@@ -540,6 +540,77 @@
     </div>`;
   }
 
+  const ML_CASES = [
+    {
+      id: 'compose',
+      label: 'Smart Compose',
+      title: 'Gmail Smart Compose: продолжить текст',
+      text: 'Пользователь печатает письмо, система предлагает следующие слова. Требование к задержке — около 100 мс, иначе подсказка бесполезна.',
+      cells: [
+        ['ML-задача', 'Предсказание следующего токена и генерация продолжения'],
+        ['Данные', 'Около 1 млрд писем; без персонализации в базовом варианте'],
+        ['Модель', 'Трансформер, предобучение и fine-tuning на письмах'],
+        ['Offline-метрики', 'Perplexity, ExactMatch@N'],
+        ['Online-метрики', 'Acceptance rate, usage rate, время написания, задержка'],
+        ['Компромисс', 'Качество подсказок против задержки 100 мс']
+      ]
+    },
+    {
+      id: 'rag',
+      label: 'RAG-чат',
+      title: 'ChatPDF: ответы по внутренним документам',
+      text: 'Система ищет фрагменты в базе знаний и генерирует ответ со ссылками. Качество зависит и от поиска, и от генерации.',
+      cells: [
+        ['ML-задача', 'Поиск + генерация с опорой на контекст'],
+        ['Данные', 'Внутренние документы, метаданные, права доступа'],
+        ['Модель', 'LLM + retrieval + промпт; RAG вместо fine-tuning'],
+        ['Offline-метрики', 'Релевантность контекста, достоверность, релевантность и корректность ответа'],
+        ['Online-метрики', 'Обратная связь, доля цитат, задержка, стоимость'],
+        ['Компромисс', 'Свежесть и покрытие против стоимости и задержки']
+      ]
+    },
+    {
+      id: 'image',
+      label: 'Text-to-image',
+      title: 'Генерация изображения по промпту',
+      text: 'Диффузионная модель постепенно удаляет шум. Много шагов и миллиарды параметров дают высокую задержку и стоимость.',
+      cells: [
+        ['ML-задача', 'Генерация изображения, обусловленная текстом'],
+        ['Данные', 'Пары «изображение — подпись», фильтрация, пользовательские данные'],
+        ['Модель', 'Диффузия: U-Net или DiT; дистилляция и квантизация'],
+        ['Offline-метрики', 'IS, FID, CLIPScore, человеческая оценка'],
+        ['Online-метрики', 'CTR, время на странице, конверсия, задержка, стоимость'],
+        ['Компромисс', 'Качество и число шагов против задержки и цены']
+      ]
+    }
+  ];
+
+  function mlcaseHtml() {
+    return `
+    <div class="widget">
+      <div class="widget-head">
+        <div>
+          <div class="wk">интерактив · три кейса</div>
+          <h3>Соберите дизайн GenAI-системы</h3>
+        </div>
+      </div>
+      <div class="widget-body">
+        <div class="style-tabs">
+          ${ML_CASES.map((c, i) => `<button class="style-tab${i === 0 ? ' on' : ''}" type="button" data-mlcase-tab="${c.id}">${c.label}</button>`).join('')}
+        </div>
+        ${ML_CASES.map((c, i) => `
+          <div class="style-panel${i === 0 ? ' on' : ''}" data-mlcase-panel="${c.id}">
+            <h4>${c.title}</h4>
+            <p>${c.text}</p>
+            <div class="sp-grid">
+              ${c.cells.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('')}
+            </div>
+          </div>`).join('')}
+        <p class="widget-note"><b>Проверка:</b> если в дизайне нет требований, метрик и плана данных — это ещё не система, а идея.</p>
+      </div>
+    </div>`;
+  }
+
   const HTML = {
     dimensions: dimensionsHtml,
     nfr: nfrHtml,
@@ -552,7 +623,8 @@
     rag: ragHtml,
     agent: agentSimHtml,
     evals: evalsHtml,
-    risk: riskHtml
+    risk: riskHtml,
+    mlcase: mlcaseHtml
   };
 
   /* ============================================================
@@ -1086,6 +1158,17 @@
     render();
   }
 
+  function initMlcase(root) {
+    root.querySelectorAll('[data-mlcase-tab]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        root.querySelectorAll('[data-mlcase-tab]').forEach((t) => t.classList.toggle('on', t === tab));
+        root.querySelectorAll('[data-mlcase-panel]').forEach((panel) => {
+          panel.classList.toggle('on', panel.dataset.mlcasePanel === tab.dataset.mlcaseTab);
+        });
+      });
+    });
+  }
+
   const INIT = {
     dimensions: initDimensions,
     nfr: initNfr,
@@ -1098,7 +1181,8 @@
     rag: initRag,
     agent: initAgentSim,
     evals: initEvals,
-    risk: initRisk
+    risk: initRisk,
+    mlcase: initMlcase
   };
 
   window.AcademyWidgets = {

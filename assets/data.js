@@ -85,6 +85,15 @@ window.ACADEMY_BOOKS = {
     year: '2027',
     color: 'amber',
     note: 'AI-платформа, Kubernetes, MCP, наблюдаемость, стоимость, безопасность и sandboxing агентов.'
+  },
+  mlsd: {
+    id: 'mlsd',
+    short: 'GenAI System Design',
+    title: 'System Design. Подготовка к сложному интервью по GenAI',
+    authors: 'Али Аминиан, Хао Шенг',
+    year: '2026',
+    color: 'green',
+    note: 'Шесть шагов дизайна ML-систем; кейсы Smart Compose, ChatGPT, RAG, генерации изображений и видео.'
   }
 };
 
