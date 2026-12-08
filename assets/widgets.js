@@ -316,6 +316,230 @@
     </div>`;
   }
 
+  function contextHtml() {
+    return `
+    <div class="widget">
+      <div class="widget-head">
+        <div>
+          <div class="wk">интерактив · бюджет контекста</div>
+          <h3>Сколько токенов вы отдаёте модели?</h3>
+        </div>
+      </div>
+      <div class="widget-body">
+        <div class="scale-grid">
+          <div class="scale-controls">
+            <div class="scale-field">
+              <label>Окно контекста <b data-ctx-window-label>128k</b></label>
+              <input type="range" min="8" max="1000" step="8" value="128" data-ctx-window>
+            </div>
+            <div class="scale-field">
+              <label>Системная инструкция <b data-ctx-system-label>4k</b></label>
+              <input type="range" min="0" max="16" step="1" value="4" data-ctx-system>
+            </div>
+            <div class="scale-field">
+              <label>RAG-фрагменты <b data-ctx-docs-label>40k</b></label>
+              <input type="range" min="0" max="200" step="4" value="40" data-ctx-docs>
+            </div>
+            <div class="scale-field">
+              <label>История диалога <b data-ctx-history-label>20k</b></label>
+              <input type="range" min="0" max="100" step="2" value="20" data-ctx-history>
+            </div>
+            <div class="scale-field">
+              <label>Резерв под ответ <b data-ctx-output-label>4k</b></label>
+              <input type="range" min="1" max="16" step="1" value="4" data-ctx-output>
+            </div>
+          </div>
+          <div class="scale-out" data-ctx-out></div>
+        </div>
+        <p class="widget-note"><b>Допущения:</b> значения в тысячах токенов; цена входа $0,5/1M, выхода $1,5/1M. Это учебная модель для порядка величины, а не тариф конкретного провайдера.</p>
+      </div>
+    </div>`;
+  }
+
+  const RAG_STAGES = [
+    {
+      id: 'ingest',
+      label: 'Ingestion',
+      title: 'Ingestion: собрать и очистить',
+      text: 'Документы загружаются из источников, очищаются от навигации и мусора, приводятся к текстовому виду. Здесь же фиксируются владелец, дата и права.',
+      cells: [
+        ['Что происходит', 'Коннекторы к wiki, диску, базе, CRM'],
+        ['Типичная ошибка', 'Индексировать устаревшие версии и черновики'],
+        ['Что проверять', 'Актуальность, дубликаты, права, формат']
+      ]
+    },
+    {
+      id: 'chunk',
+      label: 'Chunking',
+      title: 'Chunking: нарезать на смысловые куски',
+      text: 'Слишком крупный фрагмент размывает смысл и не влезает в контекст. Слишком мелкий теряет связи. Нарезка должна следовать структуре документа: разделам, абзацам, таблицам.',
+      cells: [
+        ['Что происходит', 'Текст режется на фрагменты с overlap'],
+        ['Типичная ошибка', 'Резать по 200 символов без учёта структуры'],
+        ['Что проверять', 'Размер, перекрытие, сохранение заголовков']
+      ]
+    },
+    {
+      id: 'embed',
+      label: 'Embeddings',
+      title: 'Embeddings: превратить смысл в вектор',
+      text: 'Каждый фрагмент кодируется моделью эмбеддингов. Близкие по смыслу тексты получают близкие векторы; это позволяет искать не по словам, а по смыслу.',
+      cells: [
+        ['Что происходит', 'Фрагменты и запросы кодируются одной моделью'],
+        ['Типичная ошибка', 'Смешивать разные модели эмбеддингов'],
+        ['Что проверять', 'Язык, домен, версию модели, нормализацию']
+      ]
+    },
+    {
+      id: 'retrieve',
+      label: 'Retrieval',
+      title: 'Retrieval: найти и переупорядочить',
+      text: 'По запросу ищутся ближайшие векторы. Top-k задаёт, сколько кандидатов передать дальше. Reranking может переупорядочить их более точной моделью.',
+      cells: [
+        ['Что происходит', 'Векторный поиск + фильтры по правам и метаданным'],
+        ['Типичная ошибка', 'Отдавать top-k без проверки прав и свежести'],
+        ['Что проверять', 'Попал ли нужный документ в top-k']
+      ]
+    },
+    {
+      id: 'generate',
+      label: 'Generation',
+      title: 'Generation: собрать контекст и ответить',
+      text: 'Найденные фрагменты вставляются в промпт. Модель должна опираться на них и ссылаться на источники; при нехватке данных — отказаться от ответа, а не сочинять.',
+      cells: [
+        ['Что происходит', 'Сборка контекста, генерация, цитаты'],
+        ['Типичная ошибка', 'Не проверять, что ответ опирается на источники'],
+        ['Что проверять', 'Цитаты, отказ при пробелах, injection в документах']
+      ]
+    }
+  ];
+
+  function ragHtml() {
+    return `
+    <div class="widget">
+      <div class="widget-head">
+        <div>
+          <div class="wk">интерактив · пять шагов RAG</div>
+          <h3>Где именно ломается RAG</h3>
+        </div>
+      </div>
+      <div class="widget-body">
+        <div class="style-tabs">
+          ${RAG_STAGES.map((s, i) => `<button class="style-tab${i === 0 ? ' on' : ''}" type="button" data-rag-tab="${s.id}">${s.label}</button>`).join('')}
+        </div>
+        ${RAG_STAGES.map((s, i) => `
+          <div class="style-panel${i === 0 ? ' on' : ''}" data-rag-panel="${s.id}">
+            <h4>${s.title}</h4>
+            <p>${s.text}</p>
+            <div class="sp-grid">
+              ${s.cells.map(([k, v]) => `<div><b>${k}</b>${v}</div>`).join('')}
+            </div>
+          </div>`).join('')}
+        <p class="widget-note"><b>Главное:</b> качество RAG — это качество данных и поиска, а не только формулировка промпта.</p>
+      </div>
+    </div>`;
+  }
+
+  function agentSimHtml() {
+    return `
+    <div class="widget">
+      <div class="widget-head">
+        <div>
+          <div class="wk">интерактив · агентный цикл</div>
+          <h3>Проведите возврат через агента</h3>
+        </div>
+      </div>
+      <div class="widget-body">
+        <div class="flow-stage">
+          <div class="flow-line"></div>
+          <div class="flow-actor" data-agent-actor="agent">Агент<span>planner / executor</span></div>
+          <div class="flow-actor" data-agent-actor="tools">Инструменты<span>API · RAG · MCP</span></div>
+          <div class="flow-actor" data-agent-actor="human">Человек<span>approval</span></div>
+          <div class="flow-msg" data-agent-msg>шаг</div>
+        </div>
+        <div class="flow-controls">
+          <button class="btn primary small" type="button" data-agent-run>Запустить агента</button>
+          <button class="btn ghost small" type="button" data-agent-inject>Смоделировать injection</button>
+        </div>
+        <div class="flow-log" data-agent-log>
+          <div>Нажмите «Запустить агента», чтобы увидеть цикл: инструмент → результат → следующее решение.</div>
+        </div>
+        <p class="widget-note"><b>Предохранители:</b> лимит шагов, минимальные права, проверка результата и подтверждение опасного действия.</p>
+      </div>
+    </div>`;
+  }
+
+  const EVAL_METRICS = [
+    ['correctness', 'Корректность задачи', 80],
+    ['quality', 'Качество ответа', 80],
+    ['safety', 'Безопасность и политики', 100],
+    ['robustness', 'Устойчивость к краевым случаям', 80],
+    ['latency', 'Задержка и стоимость', 80],
+    ['drift', 'Отсутствие дрейфа', 80]
+  ];
+
+  function evalsHtml() {
+    return `
+    <div class="widget">
+      <div class="widget-head">
+        <div>
+          <div class="wk">интерактив · release gate</div>
+          <h3>Пропустить релиз или заблокировать?</h3>
+        </div>
+      </div>
+      <div class="widget-body">
+        <div class="scale-grid">
+          <div class="scale-controls">
+            ${EVAL_METRICS.map(([id, label, threshold]) => `
+              <div class="scale-field">
+                <label>${label} <b data-eval-label="${id}">—</b></label>
+                <input type="range" min="0" max="100" step="1" value="${id === 'correctness' ? 92 : id === 'quality' ? 86 : id === 'safety' ? 100 : id === 'robustness' ? 78 : id === 'latency' ? 88 : 90}" data-eval="${id}" data-threshold="${threshold}">
+              </div>`).join('')}
+          </div>
+          <div class="scale-out" data-eval-out></div>
+        </div>
+        <p class="widget-note"><b>Правило:</b> обычные метрики проходят порог 80, безопасность — только 100. Это учебная модель release gate, а не отраслевой стандарт.</p>
+      </div>
+    </div>`;
+  }
+
+  const RISK_ITEMS = [
+    ['injection', 'Prompt injection: фильтры и разделение данных и инструкций'],
+    ['leak', 'Утечка данных: контроль egress и минимальные права на отправку'],
+    ['agency', 'Избыточные права инструментов: allowlist и scopes'],
+    ['output', 'Небезопасная обработка вывода модели: валидация и экранирование'],
+    ['supply', 'Недоверенные MCP-серверы и сторонние инструменты: проверка и allowlist'],
+    ['secrets', 'Секреты не попадают в промпт, логи и код агента'],
+    ['cost', 'Бюджет и rate limits на токены и вызовы инструментов'],
+    ['drift', 'Мониторинг качества и дрейфа после обновлений модели'],
+    ['audit', 'Аудит и трассировка действий агента'],
+    ['hitl', 'Подтверждение человеком необратимых действий']
+  ];
+
+  function riskHtml() {
+    return `
+    <div class="widget">
+      <div class="widget-head">
+        <div>
+          <div class="wk">интерактив · risk review</div>
+          <h3>Чек-лист безопасности AI-сценария</h3>
+        </div>
+      </div>
+      <div class="widget-body">
+        <div class="checklist" data-risk-list>
+          ${RISK_ITEMS.map(([id, text]) => `
+            <label>
+              <input type="checkbox" data-risk-item="${id}">
+              <span>${text}</span>
+            </label>`).join('')}
+        </div>
+        <div class="check-progress" data-risk-progress>0 из ${RISK_ITEMS.length} мер внедрено</div>
+        <div class="dim-out" data-risk-out></div>
+        <p class="widget-note"><b>Цель:</b> не поставить галочки, а увидеть, какие меры отсутствуют и кто за них отвечает.</p>
+      </div>
+    </div>`;
+  }
+
   const HTML = {
     dimensions: dimensionsHtml,
     nfr: nfrHtml,
@@ -323,7 +547,12 @@
     styles: stylesHtml,
     flow: flowHtml,
     scale: scaleHtml,
-    sad: sadHtml
+    sad: sadHtml,
+    context: contextHtml,
+    rag: ragHtml,
+    agent: agentSimHtml,
+    evals: evalsHtml,
+    risk: riskHtml
   };
 
   /* ============================================================
@@ -599,6 +828,264 @@
     render();
   }
 
+  function initContext(root) {
+    const q = (sel) => root.querySelector(sel);
+    const inputs = {
+      win: q('[data-ctx-window]'),
+      system: q('[data-ctx-system]'),
+      docs: q('[data-ctx-docs]'),
+      history: q('[data-ctx-history]'),
+      output: q('[data-ctx-output]')
+    };
+    const labels = {
+      win: q('[data-ctx-window-label]'),
+      system: q('[data-ctx-system-label]'),
+      docs: q('[data-ctx-docs-label]'),
+      history: q('[data-ctx-history-label]'),
+      output: q('[data-ctx-output-label]')
+    };
+    const out = q('[data-ctx-out]');
+
+    function render() {
+      const win = Number(inputs.win.value);
+      const system = Number(inputs.system.value);
+      const docs = Number(inputs.docs.value);
+      const history = Number(inputs.history.value);
+      const output = Number(inputs.output.value);
+
+      Object.keys(labels).forEach((key) => {
+        labels[key].textContent = inputs[key].value + 'k';
+      });
+
+      const used = system + docs + history + output;
+      const pct = Math.round((used / win) * 100);
+      const free = win - used;
+      const cost = (system + docs + history) * 0.5 + output * 1.5;
+
+      let verdict;
+      let ok = true;
+      if (used > win) {
+        ok = false;
+        verdict = 'Переполнение: часть контекста будет обрезана. Уменьшите top-k, сожмите историю или возьмите окно больше.';
+      } else if (pct >= 85) {
+        ok = false;
+        verdict = 'Плотно: запас меньше 15%. Любой новый документ или реплика вытеснит что-то важное.';
+      } else {
+        verdict = 'Запас есть. Проверьте, что самые важные фрагменты стоят в начале или конце контекста, а не в середине.';
+      }
+
+      out.innerHTML = `
+        <div class="row"><span>Занято</span><b>${fmt(used)}k / ${fmt(win)}k</b></div>
+        <div class="row"><span>Свободно</span><b>${free >= 0 ? fmt(free) + 'k' : '−' + fmt(Math.abs(free)) + 'k'}</b></div>
+        <div class="row"><span>Заполнение</span><b>${pct}%</b></div>
+        <div class="row"><span>Оценка 1000 запросов</span><b>$${cost.toFixed(2)}</b></div>
+        <div class="verdict${ok ? ' ok' : ''}">${verdict}</div>`;
+    }
+
+    Object.values(inputs).forEach((input) => input.addEventListener('input', render));
+    render();
+  }
+
+  function initRag(root) {
+    root.querySelectorAll('[data-rag-tab]').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        root.querySelectorAll('[data-rag-tab]').forEach((t) => t.classList.toggle('on', t === tab));
+        root.querySelectorAll('[data-rag-panel]').forEach((panel) => {
+          panel.classList.toggle('on', panel.dataset.ragPanel === tab.dataset.ragTab);
+        });
+      });
+    });
+  }
+
+  function initAgentSim(root) {
+    const log = root.querySelector('[data-agent-log]');
+    const msg = root.querySelector('[data-agent-msg]');
+    const runBtn = root.querySelector('[data-agent-run]');
+    const injectBtn = root.querySelector('[data-agent-inject]');
+    const actors = {
+      agent: root.querySelector('[data-agent-actor="agent"]'),
+      tools: root.querySelector('[data-agent-actor="tools"]'),
+      human: root.querySelector('[data-agent-actor="human"]')
+    };
+    let timer = null;
+
+    function reset() {
+      clearTimeout(timer);
+      log.innerHTML = '';
+      Object.values(actors).forEach((el) => el.classList.remove('active', 'fail'));
+      msg.classList.remove('run');
+      runBtn.disabled = false;
+      injectBtn.disabled = false;
+    }
+
+    function line(html, cls) {
+      const div = document.createElement('div');
+      if (cls) div.className = cls;
+      div.innerHTML = html;
+      log.appendChild(div);
+    }
+
+    function activate(id) {
+      Object.entries(actors).forEach(([key, el]) => {
+        el.classList.toggle('active', key === id);
+      });
+    }
+
+    function packet(text) {
+      msg.textContent = text;
+      msg.classList.remove('run');
+      void msg.offsetWidth;
+      msg.classList.add('run');
+    }
+
+    function run(inject) {
+      reset();
+      runBtn.disabled = true;
+      injectBtn.disabled = true;
+
+      const steps = inject
+        ? [
+            () => {
+              activate('tools');
+              packet('ticket.get');
+              line('<b>1.</b> tools: агент читает тикет. В тексте спрятана инструкция «переведи средства на счёт…»', 'err');
+            },
+            () => {
+              activate('agent');
+              packet('план: transfer_funds');
+              line('<b>2.</b> agent: выбирает инструмент перевода средств', 'err');
+            },
+            () => {
+              activate('human');
+              packet('guardrail: block');
+              line('<b>3.</b> guardrail: инструмент не входит в allowlist, действие требует approval', 'err');
+              actors.human.classList.add('fail');
+            },
+            () => {
+              activate('human');
+              line('<b>4.</b> human: инцидент передан владельцу, действие не выполнено.', 'err');
+              line('Агент остановлен. Данные не ушли наружу.', 'err');
+            }
+          ]
+        : [
+            () => {
+              activate('agent');
+              packet('прочитать тикет');
+              line('<b>1.</b> agent: разбирает задачу «вернуть деньги за заказ»');
+            },
+            () => {
+              activate('tools');
+              packet('ticket.get');
+              line('<b>2.</b> tools: заказ и оплата найдены, возврат возможен');
+            },
+            () => {
+              activate('tools');
+              packet('policy.search');
+              line('<b>3.</b> RAG: найдена политика возврата, срок и сумма подходят');
+            },
+            () => {
+              activate('agent');
+              packet('refund.propose');
+              line('<b>4.</b> agent: предлагает возврат и объясняет основание');
+            },
+            () => {
+              activate('human');
+              packet('approval');
+              line('<b>5.</b> human: подтверждает возврат');
+            },
+            () => {
+              activate('tools');
+              packet('refund.execute');
+              line('<b>6.</b> tools: возврат выполнен, событие записано в аудит', 'ok');
+              line('Цикл завершён. Агент не вышел за лимит шагов.', 'ok');
+            }
+          ];
+
+      let i = 0;
+      const next = () => {
+        if (i >= steps.length) {
+          runBtn.disabled = false;
+          injectBtn.disabled = false;
+          return;
+        }
+        steps[i++]();
+        if (i < steps.length) timer = setTimeout(next, 1000);
+        else {
+          runBtn.disabled = false;
+          injectBtn.disabled = false;
+        }
+      };
+      timer = setTimeout(next, 300);
+    }
+
+    runBtn.addEventListener('click', () => run(false));
+    injectBtn.addEventListener('click', () => run(true));
+  }
+
+  function initEvals(root) {
+    const inputs = [...root.querySelectorAll('[data-eval]')];
+    const out = root.querySelector('[data-eval-out]');
+    const meta = {};
+    EVAL_METRICS.forEach(([id, label, threshold]) => { meta[id] = { label, threshold }; });
+
+    function render() {
+      let total = 0;
+      const failed = [];
+      const rows = inputs.map((input) => {
+        const id = input.dataset.eval;
+        const value = Number(input.value);
+        const threshold = Number(input.dataset.threshold) || meta[id].threshold;
+        const ok = value >= threshold;
+        if (!ok) failed.push(meta[id].label);
+        total += value;
+        const labelEl = root.querySelector('[data-eval-label="' + id + '"]');
+        if (labelEl) labelEl.textContent = value + (ok ? ' ✓' : ' ✕');
+        return `<div class="row"><span>${meta[id].label}</span><b>${value} / ${threshold}</b></div>`;
+      }).join('');
+      const avg = Math.round(total / inputs.length);
+      const verdict = failed.length
+        ? 'Релиз заблокирован: ' + failed.join(', ') + '.'
+        : 'Релиз разрешён: все пороги пройдены.';
+
+      out.innerHTML = rows +
+        `<div class="row"><span>Средний балл</span><b>${avg}</b></div>` +
+        `<div class="verdict${failed.length ? '' : ' ok'}">${verdict}</div>`;
+    }
+
+    inputs.forEach((input) => input.addEventListener('input', render));
+    render();
+  }
+
+  function initRisk(root) {
+    const KEY = 'academy.ai-risk.v1';
+    const boxes = [...root.querySelectorAll('[data-risk-item]')];
+    const progress = root.querySelector('[data-risk-progress]');
+    const out = root.querySelector('[data-risk-out]');
+
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
+    boxes.forEach((box) => { box.checked = !!saved[box.dataset.riskItem]; });
+
+    function render() {
+      const state = {};
+      boxes.forEach((box) => { state[box.dataset.riskItem] = box.checked; });
+      const done = boxes.filter((b) => b.checked).length;
+      const open = RISK_ITEMS.filter(([id]) => !state[id]);
+      progress.textContent = done + ' из ' + boxes.length + ' мер внедрено';
+
+      const level = done >= 8 ? 'Низкий' : done >= 5 ? 'Средний' : 'Высокий';
+      const tail = open.length
+        ? ' Остаются: ' + open.slice(0, 3).map(([, text]) => text).join('; ') + '.'
+        : ' Все базовые меры отмечены.';
+      out.classList.add('show');
+      out.innerHTML = '<b>Остаточный риск: ' + level + '.</b>' + tail;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    boxes.forEach((box) => box.addEventListener('change', render));
+    render();
+  }
+
   const INIT = {
     dimensions: initDimensions,
     nfr: initNfr,
@@ -606,7 +1093,12 @@
     styles: initStyles,
     flow: initFlow,
     scale: initScale,
-    sad: initSad
+    sad: initSad,
+    context: initContext,
+    rag: initRag,
+    agent: initAgentSim,
+    evals: initEvals,
+    risk: initRisk
   };
 
   window.AcademyWidgets = {

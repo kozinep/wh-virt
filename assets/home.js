@@ -55,6 +55,7 @@
             <span class="meta-chip">${mod.duration}</span>
             <span class="meta-chip">${(mod.sections || []).length} раздела</span>
             <span class="meta-chip">${(mod.quiz || []).length} вопросов</span>
+            ${mod.track ? '<span class="meta-chip">AI-трек</span>' : ''}
           </div>
         </div>
         <div class="module-state">
@@ -82,7 +83,7 @@
       <section class="home-hero container">
         <div class="eyebrow"><span class="pulse-dot"></span> интерактивный курс · по книгам, а не по слухам</div>
         <h1>Академия <span class="grad-amber">Архитектора</span></h1>
-        <p class="lead">Семь модулей о том, как принимать архитектурные решения: характеристики, компромиссы, стили, микросервисы, данные и документация. Каждое утверждение — со ссылкой на книгу и страницу.</p>
+        <p class="lead">Двенадцать модулей: семь базовых по архитектуре и пять по AI-системам — от LLM и RAG до агентов, evals и безопасности. Каждое утверждение — со ссылкой на книгу и страницу.</p>
         <div class="home-actions">
           <a class="btn primary" href="${lastMod ? 'lesson.html?m=' + encodeURIComponent(lastMod.id) : '#route'}">${percent > 0 || lastMod ? 'Продолжить маршрут' : 'Начать маршрут'}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
@@ -101,12 +102,18 @@
       <section class="section" id="route">
         <div class="container">
           <div class="section-head">
-            <div class="eyebrow">маршрут · от роли до документа</div>
-            <h2>Семь шагов к архитектурному мышлению</h2>
-            <p class="lead">Модули идут от общего к практическому: сначала роль и характеристики, затем компромиссы, стили, интеграции, данные и документирование. Порядок можно менять, но первый модуль задаёт язык курса.</p>
+            <div class="eyebrow">маршрут · база + AI-трек</div>
+            <h2>От роли архитектора до AI-систем</h2>
+            <p class="lead">Сначала база: роль, характеристики, компромиссы, стили, интеграции, данные и документация. Затем AI-трек: как устроены LLM, RAG, агенты, оценка качества и безопасность.</p>
           </div>
           <div class="route">
-            ${modules.map(moduleCard).join('')}
+            ${modules.map((mod, i) => {
+              const aiStart = modules.findIndex((m) => m.track === 'AI');
+              const divider = i === aiStart
+                ? '<div class="route-divider"><span>AI-трек · от LLM до эксплуатации</span></div>'
+                : '';
+              return divider + moduleCard(mod, i);
+            }).join('')}
           </div>
           <div class="callout cyan" style="margin-top:22px">
             <div><strong>Как проходить.</strong> Читайте раздел, проверяйте себя на интерактиве и отвечайте на вопросы квиза. Карточки в конце модуля — для повторения перед встречей или собеседованием.</div>

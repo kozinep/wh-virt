@@ -1,7 +1,7 @@
 /* ============================================================
    Академия Архитектора — данные курса
    Каждый модуль лежит в assets/modules/*.js и добавляется в массив.
-   Источники: только книги из D:\~Системный Анализ (PDF-извлечения).
+   Источники: только книги из D:\~Системный Анализ (PDF/EPUB-извлечения).
    ============================================================ */
 
 window.ACADEMY_BOOKS = {
@@ -58,6 +58,33 @@ window.ACADEMY_BOOKS = {
     year: '2014, 3-е изд.',
     color: 'cyan',
     note: 'Требования к качеству и атрибуты качества — отдельная глава 14.'
+  },
+  llm: {
+    id: 'llm',
+    short: 'Как работает LLM',
+    title: 'Как работает LLM. Издание 2.0',
+    authors: 'Андрей Сапунов',
+    year: '2-е изд.',
+    color: 'green',
+    note: 'Токены, эмбеддинги, трансформер, обучение, инференс, промптинг, RAG, агенты и ограничения.'
+  },
+  agent: {
+    id: 'agent',
+    short: 'Agentic AI Systems',
+    title: 'Building Agentic AI Systems',
+    authors: 'Абхишек Радж Пермани, Джитин Джуд Пол',
+    year: '2026',
+    color: 'violet',
+    note: 'Агентные архитектуры, инструменты, MCP/A2A, evals, развёртывание и production-практики.'
+  },
+  platform: {
+    id: 'platform',
+    short: 'Agentic AI Platform',
+    title: 'Agentic AI for Platform Engineering',
+    authors: 'Майкл Леван',
+    year: '2027',
+    color: 'amber',
+    note: 'AI-платформа, Kubernetes, MCP, наблюдаемость, стоимость, безопасность и sandboxing агентов.'
   }
 };
 
