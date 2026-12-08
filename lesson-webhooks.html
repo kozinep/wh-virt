@@ -1,0 +1,4046 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Webhook, WebSocket и интеграции — интерактивный урок</title>
+<meta name="description" content="Живая схема и понятное объяснение: webhook, websocket, polling, очереди, retry, DLQ и outbox — как доставлять события и не терять их.">
+<style>
+/* ============================================================
+   BASE
+   ============================================================ */
+:root{
+  --bg:#070b14;
+  --bg-2:#0a111e;
+  --panel:rgba(255,255,255,.035);
+  --panel-2:rgba(255,255,255,.06);
+  --line:rgba(255,255,255,.09);
+  --line-strong:rgba(255,255,255,.16);
+  --text:#e8eefc;
+  --muted:#93a1bd;
+  --muted-2:#8191b2;
+  --amber:#ffb020;
+  --amber-2:#ff7a18;
+  --cyan:#22d3ee;
+  --cyan-2:#0ea5e9;
+  --violet:#a78bfa;
+  --green:#34d399;
+  --red:#fb7185;
+  --mono:ui-monospace,SFMono-Regular,"JetBrains Mono","Cascadia Code",Consolas,"Liberation Mono",monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;
+  --radius:20px;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:88px}
+body{
+  margin:0;
+  color:var(--text);
+  font-family:var(--sans);
+  font-size:16px;
+  line-height:1.65;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  background:
+    radial-gradient(1000px 620px at 8% -6%, rgba(255,176,32,.10), transparent 62%),
+    radial-gradient(950px 620px at 94% -2%, rgba(34,211,238,.11), transparent 62%),
+    radial-gradient(900px 760px at 50% 108%, rgba(167,139,250,.08), transparent 64%),
+    var(--bg);
+  background-attachment:fixed;
+}
+::selection{background:rgba(34,211,238,.28);color:#fff}
+a{color:inherit;text-decoration:none}
+img,svg{display:block;max-width:100%}
+button{font:inherit}
+h1,h2,h3,h4,p{margin:0}
+h1,h2,h3{letter-spacing:-.025em;line-height:1.15}
+code,kbd,pre{font-family:var(--mono)}
+[hidden]{display:none!important}
+.container{width:min(1120px,calc(100% - 48px));margin-inline:auto}
+.section{padding:82px 0}
+.section.alt{position:relative;border-block:1px solid rgba(255,255,255,.05);background:linear-gradient(180deg,rgba(255,255,255,.018),rgba(255,255,255,.005) 60%,transparent)}
+.bg-grid{
+  position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background-image:
+    linear-gradient(rgba(255,255,255,.028) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(255,255,255,.028) 1px,transparent 1px);
+  background-size:56px 56px;
+  -webkit-mask-image:radial-gradient(ellipse 90% 55% at 50% 0%,#000 12%,transparent 78%);
+  mask-image:radial-gradient(ellipse 90% 55% at 50% 0%,#000 12%,transparent 78%);
+}
+
+/* ============================================================
+   NAV
+   ============================================================ */
+.nav{
+  position:sticky;top:0;z-index:80;
+  background:rgba(7,11,20,.72);
+  -webkit-backdrop-filter:blur(18px) saturate(140%);
+  backdrop-filter:blur(18px) saturate(140%);
+  border-bottom:1px solid rgba(255,255,255,.07);
+}
+.nav-inner{height:64px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:-.02em;font-size:.98rem}
+.brand-mark{
+  width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
+  background:linear-gradient(135deg,rgba(255,176,32,.22),rgba(34,211,238,.22));
+  border:1px solid rgba(255,255,255,.14);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
+}
+.brand-mark svg{width:16px;height:16px}
+.brand span{color:var(--muted);font-weight:500;font-size:.78rem;margin:0 3px}
+.nav-links{display:flex;align-items:center;gap:2px}
+.nav-links a{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:.84rem;color:var(--muted);padding:8px 12px;border-radius:999px;
+  transition:color .2s,background .2s;
+}
+.nav-links a:hover{color:var(--text);background:rgba(255,255,255,.055)}
+.nav-links a.visited::before{
+  content:"";width:4px;height:4px;border-radius:50%;background:var(--green);flex:none;
+}
+.nav-cta{
+  display:inline-flex;align-items:center;gap:7px;font-size:.82rem;font-weight:700;
+  padding:8px 14px;border-radius:10px;color:#1a1000;
+  background:linear-gradient(135deg,#ffc45c,#ff8a1f);
+  box-shadow:0 6px 20px rgba(255,150,20,.22);
+  transition:transform .2s,box-shadow .2s;
+}
+.nav-cta:hover{transform:translateY(-1px);box-shadow:0 8px 26px rgba(255,150,20,.3)}
+.nav-actions{display:flex;align-items:center;gap:8px}
+.account-btn{
+  display:inline-flex;align-items:center;gap:7px;
+  padding:7px 11px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.1);
+  background:rgba(255,255,255,.035);
+  color:var(--muted);font:inherit;font-size:.8rem;font-weight:650;
+  cursor:pointer;white-space:nowrap;
+  transition:color .2s,background .2s,border-color .2s;
+}
+.account-btn:hover{color:var(--text);border-color:var(--line-strong);background:rgba(255,255,255,.06)}
+.account-btn svg{width:15px;height:15px;flex:none}
+.account-btn .account-label{max-width:112px;overflow:hidden;text-overflow:ellipsis}
+.account-dot{width:7px;height:7px;border-radius:50%;background:#6f7f9e;flex:none;transition:background .2s,box-shadow .2s}
+.account-btn[data-state="synced"] .account-dot{background:var(--green);box-shadow:0 0 8px rgba(52,211,153,.65)}
+.account-btn[data-state="syncing"] .account-dot{background:var(--amber);animation:dotBlink 1.2s infinite}
+.account-btn[data-state="error"] .account-dot{background:var(--red);box-shadow:0 0 8px rgba(251,113,133,.55)}
+@keyframes dotBlink{50%{opacity:.3}}
+.nav-progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;background:transparent}
+.nav-progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--amber),var(--cyan));box-shadow:0 0 10px rgba(34,211,238,.6)}
+
+/* ============================================================
+   HERO
+   ============================================================ */
+.hero{padding:92px 0 70px;position:relative}
+.hero-grid{display:grid;grid-template-columns:1.12fr .88fr;gap:56px;align-items:center}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:9px;
+  font-size:.74rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;
+  color:#b9c6e0;
+  padding:7px 13px;border:1px solid var(--line);border-radius:999px;
+  background:rgba(255,255,255,.035);
+}
+.eyebrow .pulse-dot{
+  width:7px;height:7px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 0 0 rgba(52,211,153,.5);animation:pulse 2.4s infinite;
+}
+@keyframes pulse{
+  0%{box-shadow:0 0 0 0 rgba(52,211,153,.45)}
+  70%{box-shadow:0 0 0 7px rgba(52,211,153,0)}
+  100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}
+}
+.hero h1{
+  font-size:clamp(2.5rem,4.9vw,4.05rem);
+  font-weight:850;line-height:1.04;letter-spacing:-.04em;
+  margin:22px 0 22px;
+}
+.grad-amber{
+  background:linear-gradient(115deg,#ffe0a1 0%,#ffb020 45%,#ff7a18 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.grad-cyan{
+  background:linear-gradient(115deg,#a5f3fc 0%,#22d3ee 48%,#0ea5e9 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+}
+.hero .lead{font-size:1.08rem;color:#aebbd4;max-width:590px;line-height:1.7}
+.hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.hero-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:26px}
+.meta-chip{
+  display:inline-flex;align-items:center;gap:6px;
+  font-size:.75rem;color:var(--muted);
+  padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.07);
+  background:rgba(255,255,255,.025);
+}
+.meta-chip svg{width:13px;height:13px;opacity:.8}
+
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:9px;
+  padding:12px 20px;border-radius:12px;border:1px solid transparent;
+  font-weight:700;font-size:.92rem;cursor:pointer;
+  transition:transform .18s,box-shadow .18s,background .18s,border-color .18s,opacity .18s;
+  white-space:nowrap;
+}
+.btn svg{width:16px;height:16px;flex:none}
+.btn.primary{
+  background:linear-gradient(135deg,#ffc45c,#ff8a1f);color:#1a1000;
+  box-shadow:0 10px 30px rgba(255,150,20,.25),inset 0 1px 0 rgba(255,255,255,.35);
+}
+.btn.primary:hover{transform:translateY(-2px);box-shadow:0 14px 38px rgba(255,150,20,.33),inset 0 1px 0 rgba(255,255,255,.35)}
+.btn.ghost{
+  background:rgba(255,255,255,.045);border-color:var(--line);color:var(--text);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+}
+.btn.ghost:hover{background:rgba(255,255,255,.08);border-color:var(--line-strong)}
+.btn:disabled{opacity:.6;cursor:wait;transform:none!important}
+.btn.small{padding:9px 14px;font-size:.82rem;border-radius:10px}
+
+/* Hero monitor */
+.hero-visual{position:relative}
+.hero-visual::before{
+  content:"";position:absolute;inset:12% -6% -8% -6%;
+  background:radial-gradient(closest-side,rgba(34,211,238,.16),transparent 72%);
+  filter:blur(24px);z-index:0;
+}
+.monitor{
+  position:relative;z-index:1;border-radius:20px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.13);
+  background:linear-gradient(180deg,#0d1628 0%,#080d18 100%);
+  box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.07);
+}
+.monitor-bar{
+  display:flex;align-items:center;gap:6px;
+  padding:12px 15px;border-bottom:1px solid rgba(255,255,255,.07);
+  background:rgba(255,255,255,.025);
+}
+.monitor-bar i{width:8px;height:8px;border-radius:50%;background:#2a3a55}
+.monitor-bar i:nth-child(1){background:#ff5f57}
+.monitor-bar i:nth-child(2){background:#febc2e}
+.monitor-bar i:nth-child(3){background:#28c840}
+.monitor-bar b{
+  margin-left:8px;font-family:var(--mono);font-size:.68rem;font-weight:500;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--muted-2);
+}
+.monitor-body{padding:26px 22px 18px}
+.flow-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
+.flow-node{
+  font-family:var(--mono);font-size:.7rem;padding:6px 9px;border-radius:8px;
+  border:1px solid rgba(255,255,255,.1);background:#0f1a2d;color:#c6d2e8;
+  white-space:nowrap;
+}
+.flow-node.amber{color:var(--amber);border-color:rgba(255,176,32,.32);background:rgba(255,176,32,.08)}
+.flow-node.cyan{color:var(--cyan);border-color:rgba(34,211,238,.32);background:rgba(34,211,238,.08)}
+.flow-track{position:relative;height:26px}
+.flow-line{
+  position:absolute;left:0;right:0;top:50%;height:1px;transform:translateY(-50%);
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.24) 0 5px,transparent 5px 10px);
+}
+.flow-track.live .flow-line{
+  height:2px;background:linear-gradient(90deg,transparent,rgba(34,211,238,.65),transparent);
+  background-size:200% 100%;animation:wireFlow 2s linear infinite;
+  box-shadow:0 0 12px rgba(34,211,238,.45);
+}
+@keyframes wireFlow{to{background-position:-200% 0}}
+.flow-pkt{
+  position:absolute;top:50%;left:0;width:8px;height:8px;border-radius:50%;
+  transform:translateY(-50%);
+  animation:travel 2.6s cubic-bezier(.45,0,.55,1) infinite;
+}
+.flow-pkt.amber{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+.flow-pkt.cyan{background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+.flow-pkt.reverse{animation-direction:reverse;animation-delay:.9s}
+@keyframes travel{
+  0%{left:1%;opacity:0}
+  12%{opacity:1}
+  88%{opacity:1}
+  100%{left:calc(100% - 9px);opacity:0}
+}
+.flow-label{
+  display:flex;align-items:center;gap:8px;margin:10px 0 0;
+  font-size:.7rem;color:var(--muted-2);font-family:var(--mono);
+}
+.chip{
+  display:inline-flex;align-items:center;font-family:var(--mono);font-size:.64rem;
+  padding:2px 7px;border-radius:6px;border:1px solid;letter-spacing:.02em;
+}
+.chip.amber{color:var(--amber);border-color:rgba(255,176,32,.35);background:rgba(255,176,32,.08)}
+.chip.cyan{color:var(--cyan);border-color:rgba(34,211,238,.35);background:rgba(34,211,238,.08)}
+.chip.violet{color:var(--violet);border-color:rgba(167,139,250,.35);background:rgba(167,139,250,.08)}
+.chip.green{color:var(--green);border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.08)}
+.chip.red{color:var(--red);border-color:rgba(251,113,133,.35);background:rgba(251,113,133,.08)}
+.monitor-divider{height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.09),transparent);margin:20px 0}
+.monitor-foot{
+  display:flex;align-items:center;gap:7px;padding:11px 18px;
+  border-top:1px solid rgba(255,255,255,.06);background:rgba(0,0,0,.18);
+  font-family:var(--mono);font-size:.66rem;color:var(--muted-2);
+}
+.dot-live{
+  width:6px;height:6px;border-radius:50%;background:var(--green);
+  box-shadow:0 0 8px rgba(52,211,153,.8);animation:pulse 2.4s infinite;
+}
+
+/* ============================================================
+   SECTION HEADS / COMMON CARDS
+   ============================================================ */
+.section-head{max-width:780px;margin-bottom:38px}
+.section-head .eyebrow{margin-bottom:16px}
+.section-head h2{font-size:clamp(1.85rem,3.4vw,2.65rem);font-weight:820}
+.section-head .lead{margin-top:14px;color:var(--muted);font-size:1rem;line-height:1.72;max-width:720px}
+.section-head.center{margin-inline:auto;text-align:center}
+.section-head.center .lead{margin-inline:auto}
+.kicker{
+  display:block;font-family:var(--mono);font-size:.7rem;letter-spacing:.16em;
+  text-transform:uppercase;color:var(--muted-2);margin-bottom:10px;
+}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.grid-2{display:grid;grid-template-columns:repeat(2,1fr);gap:18px}
+.card{
+  position:relative;border-radius:var(--radius);padding:24px;
+  border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+  transition:transform .22s,border-color .22s,background .22s;
+}
+.card:hover{transform:translateY(-3px);border-color:var(--line-strong);background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02))}
+.card.amber{--accent:var(--amber);--soft:rgba(255,176,32,.1)}
+.card.cyan{--accent:var(--cyan);--soft:rgba(34,211,238,.1)}
+.card.violet{--accent:var(--violet);--soft:rgba(167,139,250,.1)}
+.card.green{--accent:var(--green);--soft:rgba(52,211,153,.1)}
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.icon-box{
+  width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none;
+  color:var(--accent,var(--cyan));background:var(--soft,rgba(34,211,238,.1));
+  border:1px solid rgba(255,255,255,.07);
+}
+.icon-box svg{width:21px;height:21px}
+.card h3{font-size:1.08rem;font-weight:750;margin-bottom:8px}
+.card p{color:var(--muted);font-size:.9rem;line-height:1.66}
+.card .tag{
+  font-family:var(--mono);font-size:.62rem;text-transform:uppercase;letter-spacing:.1em;
+  color:var(--accent,var(--muted));padding:3px 8px;border-radius:6px;
+  border:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.18);white-space:nowrap;
+}
+.card ul{margin:14px 0 0;padding:0;list-style:none;display:grid;gap:7px}
+.card ul li{position:relative;padding-left:16px;font-size:.84rem;color:#b7c4dc}
+.card ul li::before{content:"";position:absolute;left:0;top:.6em;width:5px;height:5px;border-radius:50%;background:var(--accent,var(--cyan));opacity:.8}
+
+.callout{
+  display:flex;gap:14px;padding:18px 20px;border-radius:16px;
+  border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.03);
+  font-size:.9rem;color:#c3cfe5;line-height:1.65;
+}
+.callout svg{width:20px;height:20px;flex:none;margin-top:2px}
+.callout.amber{border-color:rgba(255,176,32,.24);background:rgba(255,176,32,.055);color:#f2d9ac}
+.callout.amber svg{color:var(--amber)}
+.callout.cyan{border-color:rgba(34,211,238,.24);background:rgba(34,211,238,.055);color:#bfeef7}
+.callout.cyan svg{color:var(--cyan)}
+.callout.violet{border-color:rgba(167,139,250,.24);background:rgba(167,139,250,.055);color:#d9d0fa}
+.callout.violet svg{color:var(--violet)}
+.callout.green{border-color:rgba(52,211,153,.24);background:rgba(52,211,153,.055);color:#c2f2df}
+.callout.green svg{color:var(--green)}
+.callout strong{color:#fff;font-weight:700}
+.note{margin-top:18px;font-size:.85rem;color:var(--muted-2)}
+.note b{color:var(--muted)}
+
+/* ============================================================
+   LAB
+   ============================================================ */
+.lab{
+  border-radius:24px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.12);
+  background:linear-gradient(180deg,rgba(14,22,38,.92),rgba(8,13,24,.96));
+  box-shadow:0 40px 100px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);
+}
+.lab-top{
+  display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;
+  padding:18px 22px;border-bottom:1px solid rgba(255,255,255,.07);
+  background:rgba(255,255,255,.018);
+}
+.lab-kicker{
+  font-family:var(--mono);font-size:.64rem;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--muted-2);margin-bottom:3px;
+}
+.lab-top h3{font-size:1.02rem;font-weight:750}
+.tabs{
+  display:flex;gap:5px;padding:5px;border-radius:12px;
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.06);
+}
+.tab{
+  display:inline-flex;align-items:center;gap:7px;
+  border:1px solid transparent;background:transparent;color:var(--muted);
+  padding:8px 13px;border-radius:8px;font-size:.8rem;font-weight:650;cursor:pointer;
+  transition:background .2s,color .2s,border-color .2s;
+}
+.tab i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.7}
+.tab:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.tab.active{color:#fff;background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.1);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.tab.active[data-mode="polling"]{color:#cdbdfd;background:rgba(167,139,250,.13);border-color:rgba(167,139,250,.26)}
+.tab.active[data-mode="webhook"]{color:#ffd28a;background:rgba(255,176,32,.12);border-color:rgba(255,176,32,.26)}
+.tab.active[data-mode="websocket"]{color:#a5f3fc;background:rgba(34,211,238,.11);border-color:rgba(34,211,238,.26)}
+.lab-body{padding:22px}
+.stage{
+  position:relative;height:330px;border-radius:18px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.08);
+  background:
+    radial-gradient(ellipse 60% 80% at 50% 50%,rgba(255,255,255,.035),transparent 70%),
+    radial-gradient(rgba(255,255,255,.055) 1px,transparent 1px),
+    #080e1a;
+  background-size:auto,22px 22px,auto;
+  box-shadow:inset 0 0 60px rgba(0,0,0,.35);
+}
+.stage-note{
+  position:absolute;top:14px;left:50%;transform:translateX(-50%);
+  z-index:6;max-width:92%;width:max-content;text-align:center;
+  font-size:.74rem;color:var(--muted);line-height:1.4;
+  padding:5px 12px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.08);background:rgba(7,12,22,.82);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+}
+.wire{
+  position:absolute;height:2px;z-index:1;transition:background .4s,height .4s,box-shadow .4s;
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.2) 0 6px,transparent 6px 12px);
+}
+.wire.live{
+  height:3px;
+  background:linear-gradient(90deg,transparent,var(--cyan),transparent);
+  background-size:200% 100%;
+  animation:wireFlow 1.6s linear infinite;
+  box-shadow:0 0 16px rgba(34,211,238,.6);
+}
+.actor{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:2;
+  width:184px;padding:18px 14px 16px;border-radius:16px;text-align:center;
+  border:1px solid rgba(255,255,255,.1);
+  background:linear-gradient(180deg,#101a2c,#0b1322);
+  box-shadow:0 16px 40px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.05);
+  transition:border-color .25s,box-shadow .25s;
+}
+.actor[data-side="left"]{left:5%}
+.actor[data-side="right"]{right:5%}
+.actor .badge{
+  position:absolute;top:-10px;left:50%;transform:translateX(-50%);
+  font-family:var(--mono);font-size:.58rem;letter-spacing:.07em;text-transform:uppercase;
+  color:#aebbd4;padding:2px 8px;border-radius:999px;white-space:nowrap;
+  border:1px solid rgba(255,255,255,.12);background:#0c1524;
+}
+.actor-icon{
+  width:46px;height:46px;margin:0 auto 10px;border-radius:12px;
+  display:grid;place-items:center;color:var(--lab-accent,var(--cyan));
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);
+}
+.actor-icon svg{width:23px;height:23px}
+.actor-name{font-size:.92rem;font-weight:750;line-height:1.2}
+.actor-role{font-size:.68rem;color:var(--muted-2);margin-top:3px;line-height:1.3}
+.actor.flash{animation:actorFlash .75s ease}
+@keyframes actorFlash{
+  0%,100%{border-color:rgba(255,255,255,.1);box-shadow:0 16px 40px rgba(0,0,0,.4)}
+  30%{border-color:rgba(255,255,255,.55);box-shadow:0 0 0 4px rgba(255,255,255,.07),0 0 44px rgba(255,255,255,.18)}
+}
+.packets{position:absolute;inset:0;z-index:4;pointer-events:none}
+.packet{
+  position:absolute;width:10px;height:10px;border-radius:50%;
+  --pc:var(--cyan);background:var(--pc);
+  box-shadow:0 0 12px var(--pc),0 0 26px rgba(34,211,238,.25);
+  will-change:transform;
+}
+.packet.amber{--pc:var(--amber)}
+.packet.cyan{--pc:var(--cyan)}
+.packet.violet{--pc:var(--violet)}
+.packet.green{--pc:var(--green)}
+.pkt-label{
+  position:absolute;bottom:15px;left:50%;transform:translateX(-50%);
+  font-family:var(--mono);font-size:.66rem;line-height:1.2;color:var(--pc);
+  padding:2px 7px;border-radius:999px;white-space:nowrap;
+  border:1px solid currentColor;background:#0a1220;
+  box-shadow:0 4px 14px rgba(0,0,0,.5);
+}
+.lab-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px}
+.lab-hint{margin-left:auto;font-size:.76rem;color:var(--muted-2);text-align:right;max-width:390px}
+.spinner{
+  width:14px;height:14px;border-radius:50%;flex:none;
+  border:2px solid rgba(0,0,0,.25);border-top-color:#1a1000;
+  animation:spin .7s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+.terminal{
+  margin-top:18px;border-radius:14px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.08);background:#060b14;
+}
+.log-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.06);
+  background:rgba(255,255,255,.02);
+  font-family:var(--mono);font-size:.64rem;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--muted-2);
+}
+.log-title{display:inline-flex;align-items:center;gap:7px}
+.log-legend{text-transform:none;letter-spacing:0;color:#7d8dad}
+.log{
+  height:224px;overflow-y:auto;padding:10px 14px;
+  font-family:var(--mono);font-size:.78rem;line-height:1.55;
+  scrollbar-width:thin;scrollbar-color:#26344d transparent;
+}
+.log::-webkit-scrollbar{width:8px}
+.log::-webkit-scrollbar-thumb{background:#26344d;border-radius:99px}
+.log-empty{color:#7d8dad;font-family:var(--mono);font-size:.78rem;padding:8px 0}
+.log-line{
+  display:grid;grid-template-columns:44px 16px 1fr;gap:8px;
+  padding:5px 0;border-bottom:1px dashed rgba(255,255,255,.04);
+  animation:logIn .28s ease;
+}
+@keyframes logIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.log-time{color:#7d8dad;text-align:right;font-size:.7rem;padding-top:1px}
+.log-ico{text-align:center;font-weight:700;color:var(--muted-2)}
+.log-text{color:#bcc9e0;word-break:break-word}
+.log-line.out .log-ico{color:var(--cyan)}
+.log-line.in .log-ico{color:var(--green)}
+.log-line.event .log-ico{color:var(--amber)}
+.log-line.event .log-text{color:#f0d9ae}
+.log-line.ok .log-ico{color:var(--green)}
+.log-line.ok .log-text{color:#c9f1e3}
+.log-line.warn .log-ico{color:var(--red)}
+.log-line.warn .log-text{color:#f4c4cb}
+.log-line.info .log-ico{color:var(--muted-2)}
+.log-text code{font-size:.92em;color:#8fd9e8;background:rgba(34,211,238,.08);padding:1px 4px;border-radius:4px}
+
+/* ============================================================
+   PIPELINE / INTEGRATIONS LAB
+   ============================================================ */
+.pipe-lab{
+  margin-top:34px;border-radius:24px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.12);
+  background:linear-gradient(180deg,rgba(14,22,38,.92),rgba(8,13,24,.96));
+  box-shadow:0 40px 100px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);
+}
+.pipe-head{
+  display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;
+  padding:18px 22px;border-bottom:1px solid rgba(255,255,255,.07);
+  background:rgba(255,255,255,.018);
+}
+.pipe-head h3{font-size:1.02rem;font-weight:750}
+.pipe-modes{
+  display:flex;gap:5px;padding:5px;border-radius:12px;
+  background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.06);
+}
+.pipe-mode{
+  display:inline-flex;align-items:center;gap:7px;
+  border:1px solid transparent;background:transparent;color:var(--muted);
+  padding:8px 13px;border-radius:8px;font-size:.8rem;font-weight:650;cursor:pointer;
+  transition:background .2s,color .2s,border-color .2s;
+}
+.pipe-mode i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.7}
+.pipe-mode:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.pipe-mode.active{color:#c9f1e3;background:rgba(52,211,153,.12);border-color:rgba(52,211,153,.26)}
+.pipe-body{padding:22px}
+.pipe-flow{display:grid;grid-template-columns:1fr 78px 1.08fr 78px 1fr;align-items:stretch}
+.pipe-node{
+  position:relative;min-width:0;padding:18px 14px 14px;border-radius:16px;text-align:center;
+  border:1px solid rgba(255,255,255,.1);
+  background:linear-gradient(180deg,#101a2c,#0b1322);
+  box-shadow:0 16px 40px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.05);
+  transition:border-color .25s,box-shadow .25s,background .25s;
+}
+.pipe-node.queue{border-color:rgba(255,176,32,.16)}
+.pipe-node.active{border-color:rgba(52,211,153,.55);box-shadow:0 0 0 3px rgba(52,211,153,.08),0 0 34px rgba(52,211,153,.16)}
+.pipe-node.error{border-color:rgba(251,113,133,.55);box-shadow:0 0 0 3px rgba(251,113,133,.08),0 0 34px rgba(251,113,133,.14)}
+.pipe-node.done{border-color:rgba(52,211,153,.28)}
+.pipe-badge{
+  position:absolute;top:-9px;left:50%;transform:translateX(-50%);
+  font-family:var(--mono);font-size:.56rem;letter-spacing:.08em;text-transform:uppercase;
+  color:#aebbd4;padding:2px 8px;border-radius:999px;white-space:nowrap;
+  border:1px solid rgba(255,255,255,.12);background:#0c1524;
+}
+.pipe-icon{
+  width:42px;height:42px;margin:0 auto 9px;border-radius:11px;
+  display:grid;place-items:center;color:var(--green);
+  background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.18);
+}
+.pipe-icon svg{width:21px;height:21px}
+.pipe-node.queue .pipe-icon{color:var(--amber);background:rgba(255,176,32,.08);border-color:rgba(255,176,32,.18)}
+.pipe-name{font-size:.9rem;font-weight:750;line-height:1.2}
+.pipe-role{font-size:.64rem;color:var(--muted-2);margin-top:2px;line-height:1.3}
+.pipe-state{
+  display:inline-block;margin-top:9px;padding:2px 7px;border-radius:999px;
+  font-family:var(--mono);font-size:.58rem;letter-spacing:.02em;color:#9fb0cc;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.pipe-node.active .pipe-state{color:#bff3df;border-color:rgba(52,211,153,.25);background:rgba(52,211,153,.08)}
+.pipe-node.error .pipe-state{color:#f8c9d0;border-color:rgba(251,113,133,.25);background:rgba(251,113,133,.08)}
+.pipe-node.done .pipe-state{color:#bff3df}
+.outbox-tag{
+  display:inline-block;margin-top:6px;padding:1px 6px;border-radius:5px;
+  font-family:var(--mono);font-size:.52rem;text-transform:uppercase;letter-spacing:.06em;
+  color:var(--green);border:1px solid rgba(52,211,153,.25);background:rgba(52,211,153,.08);
+}
+.pipe-link{position:relative;min-height:90px}
+.pipe-line{
+  position:absolute;left:0;right:0;top:50%;height:1px;transform:translateY(-50%);
+  background:repeating-linear-gradient(90deg,rgba(255,255,255,.22) 0 5px,transparent 5px 10px);
+}
+.pipe-link.active .pipe-line{
+  background:linear-gradient(90deg,transparent,rgba(52,211,153,.7),transparent);
+  background-size:200% 100%;animation:wireFlow 1.2s linear infinite;
+  box-shadow:0 0 10px rgba(52,211,153,.4);
+}
+.pipe-dot{
+  position:absolute;top:50%;left:0;width:8px;height:8px;border-radius:50%;
+  background:var(--green);box-shadow:0 0 10px var(--green);
+  transform:translate(-50%,-50%);opacity:0;
+}
+.pipe-link.active .pipe-dot{animation:pipeTravel .72s cubic-bezier(.45,0,.25,1) forwards}
+@keyframes pipeTravel{
+  0%{left:0;opacity:0}
+  15%{opacity:1}
+  85%{opacity:1}
+  100%{left:100%;opacity:0}
+}
+.pipe-link-label{
+  position:absolute;top:calc(50% + 10px);left:50%;transform:translateX(-50%);
+  font-family:var(--mono);font-size:.56rem;letter-spacing:.04em;color:#7d8dad;white-space:nowrap;
+}
+.queue-items{display:flex;justify-content:center;gap:4px;min-height:22px;margin-top:8px}
+.queue-empty{font-family:var(--mono);font-size:.56rem;color:#5f6f8f;line-height:22px}
+.queue-msg{
+  display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;
+  font-family:var(--mono);font-size:.56rem;color:#ffd28a;
+  border:1px solid rgba(255,176,32,.3);background:rgba(255,176,32,.09);
+  animation:logIn .25s ease;
+}
+.pipe-controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:16px}
+.pipe-hint{margin-left:auto;font-size:.76rem;color:var(--muted-2);text-align:right;max-width:430px}
+.pipe-switch{
+  display:inline-flex;align-items:center;gap:8px;font-size:.78rem;color:var(--muted);
+  cursor:pointer;user-select:none;padding:4px 2px;
+}
+.pipe-switch input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.switch-track{
+  position:relative;width:34px;height:18px;border-radius:99px;
+  background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+  transition:background .2s,border-color .2s;
+}
+.switch-track i{
+  position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;
+  background:#8191b2;transition:transform .2s,background .2s;
+}
+.pipe-switch input:checked + .switch-track{background:rgba(52,211,153,.18);border-color:rgba(52,211,153,.4)}
+.pipe-switch input:checked + .switch-track i{transform:translateX(16px);background:var(--green)}
+.pipe-switch input:focus-visible + .switch-track{outline:2px solid var(--cyan);outline-offset:2px}
+.pipe-stats{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:16px}
+.pipe-stat{padding:9px 11px;border-radius:11px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.025)}
+.pipe-stat b{display:block;font-family:var(--mono);font-size:1.02rem;line-height:1.2;color:#e8eefc}
+.pipe-stat span{font-size:.6rem;color:var(--muted-2);text-transform:uppercase;letter-spacing:.06em}
+.pipe-terminal{margin-top:16px}
+.pipe-terminal .log{height:200px}
+.dlq-box{
+  display:flex;align-items:flex-start;gap:12px;margin-top:14px;padding:14px 16px;border-radius:14px;
+  border:1px solid rgba(251,113,133,.24);background:rgba(251,113,133,.055);color:#f4c4cb;
+  animation:logIn .3s ease;
+}
+.dlq-box .chip{margin-top:2px}
+.dlq-box strong{display:block;color:#fff;font-size:.86rem}
+.dlq-box p{font-size:.78rem;line-height:1.55;margin-top:2px}
+.dlq-box code{margin-left:auto;font-size:.7rem;color:#f8c9d0;white-space:nowrap}
+@keyframes wireFlowY{to{background-position:0 -200%}}
+@keyframes pipeTravelY{
+  0%{top:0;opacity:0}
+  15%{opacity:1}
+  85%{opacity:1}
+  100%{top:100%;opacity:0}
+}
+
+/* ============================================================
+   STEPS / CODE / LISTS
+   ============================================================ */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+.split.wide-left{grid-template-columns:1.05fr .95fr}
+.split > *{min-width:0}
+.code{min-width:0;max-width:100%}
+.checklist{min-width:0}
+.steps{display:grid;gap:11px;margin-top:24px}
+.step{
+  display:grid;grid-template-columns:38px minmax(0,1fr);gap:14px;align-items:start;
+  padding:15px 16px;border-radius:14px;min-width:0;
+  border:1px solid var(--line);background:rgba(255,255,255,.022);
+  transition:border-color .2s,background .2s;
+}
+.step > *{min-width:0}
+.step code{overflow-wrap:anywhere}
+.step:hover{border-color:var(--line-strong);background:rgba(255,255,255,.035)}
+.step-num{
+  width:32px;height:32px;border-radius:50%;display:grid;place-items:center;
+  font-family:var(--mono);font-size:.76rem;font-weight:700;
+  color:var(--accent,var(--amber));background:rgba(255,255,255,.04);
+  border:1px solid rgba(255,255,255,.1);
+}
+.step h3{font-size:.9rem;font-weight:700;margin-bottom:3px}
+.step p{font-size:.82rem;color:var(--muted);line-height:1.6}
+.code{
+  border-radius:16px;overflow:hidden;border:1px solid rgba(255,255,255,.1);
+  background:#060b15;box-shadow:0 18px 50px rgba(0,0,0,.35);
+}
+.code-head{
+  display:flex;align-items:center;gap:8px;padding:9px 13px;
+  border-bottom:1px solid rgba(255,255,255,.07);
+  background:rgba(255,255,255,.025);
+  font-family:var(--mono);font-size:.66rem;color:var(--muted-2);
+}
+.code-dots{display:flex;gap:4px;margin-right:4px}
+.code-dots i{width:7px;height:7px;border-radius:50%;background:#26344d}
+.code-head b{margin-left:auto;font-weight:500;color:#8191b2}
+.code pre{
+  margin:0;padding:16px 17px;overflow-x:auto;
+  font-size:.76rem;line-height:1.7;color:#c9d5ea;tab-size:2;
+  scrollbar-width:thin;scrollbar-color:#26344d transparent;
+}
+.code pre::-webkit-scrollbar{height:8px}
+.code pre::-webkit-scrollbar-thumb{background:#26344d;border-radius:99px}
+.c{color:#7e90ae;font-style:italic}
+.k{color:#c792ea}
+.s{color:#9ae6b4}
+.n{color:#ffcb6b}
+.f{color:#82aaff}
+.p{color:#89ddff}
+.checklist{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:10px}
+.checklist li{position:relative;padding-left:27px;font-size:.86rem;color:#bdcae1;line-height:1.58}
+.checklist li::before{
+  content:"✓";position:absolute;left:0;top:0;
+  color:var(--green);font-weight:800;font-size:.82rem;line-height:1.65;
+}
+.checklist.x li::before{content:"✕";color:var(--red)}
+.checklist b{color:#fff;font-weight:650}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:16px;font-size:.74rem;color:var(--muted-2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:8px;height:8px;border-radius:50%;display:inline-block}
+
+/* ============================================================
+   TABLE
+   ============================================================ */
+.table-wrap{
+  border:1px solid var(--line);border-radius:18px;overflow-x:auto;
+  background:rgba(255,255,255,.018);
+  scrollbar-width:thin;scrollbar-color:#26344d transparent;
+}
+table{width:100%;border-collapse:collapse;min-width:760px}
+th,td{padding:15px 18px;text-align:left;border-bottom:1px solid rgba(255,255,255,.06);font-size:.86rem;vertical-align:top}
+thead th{
+  background:rgba(255,255,255,.035);font-size:.7rem;font-weight:750;
+  letter-spacing:.09em;text-transform:uppercase;color:var(--muted);white-space:nowrap;
+}
+thead th.th-amber{color:var(--amber)}
+thead th.th-cyan{color:var(--cyan)}
+thead th.th-violet{color:var(--violet)}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:rgba(255,255,255,.018)}
+tbody td:first-child{color:#aebbd4;font-weight:600;width:21%}
+td .yes{color:var(--green)}
+td .no{color:var(--red)}
+td .mid{color:var(--amber)}
+
+/* ============================================================
+   DECISION
+   ============================================================ */
+.decision{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.decision-item{
+  display:grid;grid-template-columns:1fr auto;gap:10px 16px;align-items:start;
+  padding:19px 20px;border-radius:16px;
+  border:1px solid var(--line);background:rgba(255,255,255,.025);
+  transition:border-color .2s,background .2s;
+}
+.decision-item:hover{border-color:var(--line-strong);background:rgba(255,255,255,.04)}
+.decision-item .scenario{font-size:.9rem;font-weight:650;color:#e2e9f7;line-height:1.5}
+.decision-item p{grid-column:1/-1;font-size:.8rem;color:var(--muted);line-height:1.6}
+.rec{
+  font-family:var(--mono);font-size:.65rem;font-weight:700;letter-spacing:.03em;
+  padding:4px 9px;border-radius:7px;white-space:nowrap;border:1px solid;
+}
+.rec.amber{color:var(--amber);border-color:rgba(255,176,32,.32);background:rgba(255,176,32,.09)}
+.rec.cyan{color:var(--cyan);border-color:rgba(34,211,238,.32);background:rgba(34,211,238,.09)}
+.rec.violet{color:var(--violet);border-color:rgba(167,139,250,.32);background:rgba(167,139,250,.09)}
+.rec.green{color:var(--green);border-color:rgba(52,211,153,.32);background:rgba(52,211,153,.09)}
+
+/* ============================================================
+   QUIZ
+   ============================================================ */
+.quiz{display:grid;gap:14px;max-width:840px}
+.quiz-card{
+  padding:22px;border-radius:18px;border:1px solid var(--line);
+  background:rgba(255,255,255,.025);
+}
+.quiz-num{
+  font-family:var(--mono);font-size:.64rem;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--muted-2);margin-bottom:8px;
+}
+.quiz-card h3{font-size:1rem;font-weight:700;margin-bottom:14px;line-height:1.45}
+.options{display:grid;gap:8px}
+.option{
+  display:flex;align-items:flex-start;gap:10px;text-align:left;
+  padding:11px 14px;border-radius:10px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.025);
+  color:#c5d1e7;font-size:.86rem;line-height:1.5;
+  transition:background .18s,border-color .18s,color .18s;
+}
+.option:hover:not(:disabled){background:rgba(255,255,255,.06);border-color:var(--line-strong)}
+.option:disabled{cursor:default}
+.option .mark{
+  width:18px;height:18px;flex:none;border-radius:50%;display:grid;place-items:center;
+  border:1px solid rgba(255,255,255,.18);font-size:.62rem;color:transparent;margin-top:1px;
+}
+.option.correct{border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.09);color:#d6f7ea}
+.option.correct .mark{border-color:var(--green);background:var(--green);color:#04140d}
+.option.wrong{border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.07);color:#f8d2d7}
+.option.wrong .mark{border-color:var(--red);background:var(--red);color:#1a0509}
+.option.dim{opacity:.55}
+.explain{
+  margin-top:13px;padding:12px 14px;border-radius:10px;
+  font-size:.82rem;color:#c7d3e8;line-height:1.62;
+  border-left:3px solid var(--green);background:rgba(52,211,153,.05);
+}
+.explain.bad{border-left-color:var(--red);background:rgba(251,113,133,.05)}
+.explain b{color:#fff}
+.quiz-bar{
+  display:flex;align-items:center;gap:14px;margin-bottom:18px;max-width:840px;
+  font-family:var(--mono);font-size:.72rem;color:var(--muted-2);
+}
+.quiz-track{flex:1;height:5px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden}
+.quiz-track i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--amber),var(--cyan));transition:width .35s}
+.quiz-result{
+  padding:26px;border-radius:18px;text-align:center;
+  border:1px solid rgba(34,211,238,.22);
+  background:linear-gradient(135deg,rgba(255,176,32,.09),rgba(34,211,238,.09));
+}
+.quiz-result .score{font-size:2.4rem;font-weight:850;letter-spacing:-.03em;line-height:1}
+.quiz-result p{margin:8px auto 16px;color:var(--muted);font-size:.9rem;max-width:520px}
+
+/* ============================================================
+   CHEAT / FOOTER
+   ============================================================ */
+.cheat{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.cheat-card{
+  position:relative;padding:26px;border-radius:20px;border:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));
+  overflow:hidden;
+}
+.cheat-card::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;background:var(--accent)}
+.cheat-card.amber{--accent:linear-gradient(90deg,transparent,var(--amber),transparent)}
+.cheat-card.cyan{--accent:linear-gradient(90deg,transparent,var(--cyan),transparent)}
+.cheat-card.green{--accent:linear-gradient(90deg,transparent,var(--green),transparent)}
+.cheat-card.wide{grid-column:1/-1}
+.cheat-card h3{display:flex;align-items:center;gap:9px;font-size:1.15rem;margin-bottom:4px}
+.cheat-card h3 svg{width:20px;height:20px;color:var(--accent-color)}
+.cheat-card.amber h3 svg{color:var(--amber)}
+.cheat-card.cyan h3 svg{color:var(--cyan)}
+.cheat-card.green h3 svg{color:var(--green)}
+.cheat-card .sub{font-size:.78rem;color:var(--muted-2);margin-bottom:16px}
+.cheat-card ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.cheat-card.wide ul{grid-template-columns:1fr 1fr;column-gap:30px}
+.cheat-card li{display:grid;grid-template-columns:16px 1fr;gap:8px;font-size:.85rem;color:#bcc9e0}
+.cheat-card li::before{content:"—";color:var(--muted-2)}
+.mnemonic{
+  margin-top:18px;padding:26px;border-radius:20px;text-align:center;
+  border:1px solid rgba(255,255,255,.1);
+  background:
+    radial-gradient(500px 180px at 50% 0%,rgba(34,211,238,.09),transparent 70%),
+    rgba(255,255,255,.02);
+}
+.mnemonic h3{font-size:1.02rem;margin-bottom:16px;color:#dfe7f5}
+.mnemonic-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.mnemonic-item{padding:14px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.07);background:rgba(0,0,0,.16)}
+.mnemonic-item b{display:block;font-size:.86rem;margin-bottom:3px}
+.mnemonic-item span{font-size:.76rem;color:var(--muted)}
+.mnemonic-item.amber b{color:var(--amber)}
+.mnemonic-item.cyan b{color:var(--cyan)}
+.mnemonic-item.violet b{color:var(--violet)}
+.mnemonic-item.green b{color:var(--green)}
+.footer{
+  margin-top:40px;padding:34px 0 44px;border-top:1px solid rgba(255,255,255,.07);
+  color:var(--muted-2);font-size:.8rem;
+}
+.footer-inner{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.footer a{color:var(--muted);border-bottom:1px solid rgba(255,255,255,.12)}
+.footer a:hover{color:var(--text)}
+.footer .made{display:flex;align-items:center;gap:8px}
+.footer .made svg{width:14px;height:14px}
+
+/* ============================================================
+   LIFECYCLE
+   ============================================================ */
+.lifecycle{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:16px}
+.lifecycle .lc{
+  font-family:var(--mono);font-size:.66rem;padding:5px 9px;border-radius:7px;
+  border:1px solid var(--line);background:rgba(255,255,255,.03);color:#b9c6e0;
+  white-space:nowrap;
+}
+.lifecycle .lc.on{color:var(--cyan);border-color:rgba(34,211,238,.3);background:rgba(34,211,238,.08)}
+.lifecycle i{font-style:normal;color:#7d8dad;font-size:.8rem}
+
+/* ============================================================
+   AUTH / SYNC / TOAST
+   ============================================================ */
+.auth-dialog{
+  width:min(440px,calc(100vw - 28px));
+  max-height:calc(100vh - 32px);
+  padding:0;border:1px solid rgba(255,255,255,.14);border-radius:22px;
+  background:linear-gradient(180deg,#0d1729,#080e1a);
+  color:var(--text);
+  box-shadow:0 40px 120px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.06);
+  overflow:auto;
+}
+.auth-dialog::backdrop{background:rgba(3,6,12,.74);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+.auth-shell{position:relative;padding:28px}
+.auth-close{
+  position:absolute;top:12px;right:12px;width:32px;height:32px;
+  display:grid;place-items:center;border-radius:9px;
+  border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;
+}
+.auth-close:hover{color:var(--text);background:rgba(255,255,255,.06);border-color:var(--line)}
+.auth-close svg{width:16px;height:16px}
+.auth-kicker{font-family:var(--mono);font-size:.64rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted-2)}
+.auth-dialog h2{font-size:1.45rem;font-weight:800;letter-spacing:-.02em;margin:8px 20px 6px 0}
+.auth-sub{font-size:.84rem;color:var(--muted);line-height:1.6;padding-right:20px}
+.auth-tabs{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:20px;padding:4px;
+  border-radius:11px;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.06);
+}
+.auth-tab{
+  border:1px solid transparent;background:transparent;color:var(--muted);
+  padding:8px 10px;border-radius:8px;font:inherit;font-size:.8rem;font-weight:650;cursor:pointer;
+}
+.auth-tab:hover{color:var(--text)}
+.auth-tab.active{color:#1a1000;background:linear-gradient(135deg,#ffc45c,#ff8a1f)}
+.auth-form{display:grid;gap:12px;margin-top:16px}
+.auth-field{display:grid;gap:6px;font-size:.76rem;font-weight:650;color:var(--muted)}
+.auth-field input{
+  width:100%;padding:11px 12px;border-radius:10px;
+  border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.25);
+  color:var(--text);font:inherit;font-size:.9rem;outline:none;
+  transition:border-color .2s,box-shadow .2s;
+}
+.auth-field input:focus{border-color:rgba(34,211,238,.55);box-shadow:0 0 0 3px rgba(34,211,238,.1)}
+.auth-field input::placeholder{color:#637392}
+.auth-msg{margin:0;padding:9px 11px;border-radius:9px;font-size:.78rem;line-height:1.5}
+.auth-msg.err{color:#f8c9d0;border:1px solid rgba(251,113,133,.28);background:rgba(251,113,133,.08)}
+.auth-msg.ok{color:#bff3df;border:1px solid rgba(52,211,153,.28);background:rgba(52,211,153,.08)}
+.auth-submit{width:100%;margin-top:2px}
+.auth-note{margin-top:14px;font-size:.7rem;line-height:1.55;color:var(--muted-2)}
+.auth-account{margin-top:16px}
+.auth-account-card{padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.03)}
+.auth-account-email{font-size:.86rem;font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.auth-sync{display:flex;align-items:center;gap:7px;margin-top:6px;font-size:.76rem;color:var(--muted)}
+.auth-sync-dot{width:7px;height:7px;border-radius:50%;background:#6f7f9e;flex:none}
+.auth-sync[data-state="synced"] .auth-sync-dot{background:var(--green)}
+.auth-sync[data-state="syncing"] .auth-sync-dot{background:var(--amber);animation:dotBlink 1.2s infinite}
+.auth-sync[data-state="error"] .auth-sync-dot{background:var(--red)}
+.auth-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.auth-dialog [hidden]{display:none!important}
+
+/* quiz best */
+.quiz-best{
+  display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin:16px 0 0;padding:7px 12px;border-radius:999px;
+  font-size:.76rem;color:var(--muted);
+  border:1px solid rgba(52,211,153,.2);background:rgba(52,211,153,.06);
+}
+.quiz-best svg{width:14px;height:14px;color:var(--green)}
+.quiz-best b{color:#d7fbec}
+.quiz-best .qb-note{color:var(--muted-2);font-size:.7rem}
+
+/* toast */
+.toast-stack{
+  position:fixed;left:50%;bottom:22px;z-index:130;
+  transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  width:min(430px,calc(100vw - 24px));pointer-events:none;
+}
+.toast{
+  pointer-events:auto;display:flex;align-items:flex-start;gap:8px;
+  padding:10px 14px;border-radius:11px;font-size:.8rem;line-height:1.45;
+  color:#dfe8f8;border:1px solid rgba(255,255,255,.14);
+  background:rgba(12,21,36,.96);box-shadow:0 16px 40px rgba(0,0,0,.5);
+  animation:toastIn .22s ease;
+}
+.toast.ok{border-color:rgba(52,211,153,.32)}
+.toast.err{border-color:rgba(251,113,133,.34)}
+.toast .toast-ico{flex:none;font-family:var(--mono);color:var(--green)}
+.toast.err .toast-ico{color:var(--red)}
+@keyframes toastIn{from{opacity:0;transform:translateY(8px)}}
+
+/* ============================================================
+   REVEAL / RESPONSIVE
+   ============================================================ */
+.will-reveal{opacity:0;transform:translateY(16px)}
+.will-reveal.in{opacity:1;transform:none;transition:opacity .6s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
+@media (max-width:1100px){
+  .account-btn .account-label{display:none}
+  .account-btn{padding:7px 9px}
+}
+@media (max-width:960px){
+  .nav-inner{gap:12px}
+  .nav-links a{padding:7px 7px;font-size:.78rem}
+  .hero{padding:64px 0 52px}
+  .hero-grid{grid-template-columns:1fr;gap:40px}
+  .hero .lead{max-width:100%}
+  .hero-visual{max-width:520px}
+  .nav-links a:nth-child(n+5){display:none}
+  .split,.split.wide-left{grid-template-columns:1fr;gap:22px}
+  .grid-3{grid-template-columns:1fr}
+  .section{padding:64px 0}
+}
+@media (max-width:760px){
+  .container{width:calc(100% - 32px)}
+  .nav-inner{height:58px}
+  .nav-links{display:none}
+  .hero h1{font-size:clamp(2.15rem,9vw,3rem)}
+  .hero .lead{font-size:1rem}
+  .hero-visual::before{inset:12% 0 -8% 0}
+  .section{padding:54px 0}
+  .section-head{margin-bottom:28px}
+  .lab-top{padding:14px 15px;align-items:flex-start;flex-direction:column}
+  .tabs{width:100%;overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex:1;justify-content:center;white-space:nowrap;padding:8px 10px;font-size:.74rem}
+  .lab-body{padding:14px}
+  .stage{height:300px}
+  .actor{width:116px;padding:13px 8px 12px;border-radius:13px}
+  .actor[data-side="left"]{left:3.5%}
+  .actor[data-side="right"]{right:3.5%}
+  .actor-icon{width:36px;height:36px;margin-bottom:7px;border-radius:9px}
+  .actor-icon svg{width:18px;height:18px}
+  .actor-name{font-size:.78rem}
+  .actor-role{display:none}
+  .actor .badge{font-size:.52rem;padding:2px 6px}
+  .stage-note{font-size:.66rem;padding:4px 9px}
+  .pkt-label{font-size:.6rem;padding:2px 5px}
+  .lab-hint{margin-left:0;text-align:left;max-width:100%;flex-basis:100%}
+  .log{height:210px;font-size:.72rem}
+  .log-line{grid-template-columns:38px 14px 1fr;gap:6px}
+  .pipe-head{padding:14px 15px;align-items:flex-start;flex-direction:column}
+  .pipe-modes{width:100%;overflow-x:auto;scrollbar-width:none}
+  .pipe-modes::-webkit-scrollbar{display:none}
+  .pipe-mode{flex:1;justify-content:center;white-space:nowrap;padding:8px 9px;font-size:.72rem}
+  .pipe-body{padding:14px}
+  .pipe-flow{grid-template-columns:1fr}
+  .pipe-link{min-height:38px;height:38px}
+  .pipe-line{
+    left:50%;right:auto;top:0;bottom:0;width:1px;height:auto;transform:none;
+    background:repeating-linear-gradient(180deg,rgba(255,255,255,.22) 0 5px,transparent 5px 10px);
+  }
+  .pipe-link.active .pipe-line{
+    background:linear-gradient(180deg,transparent,rgba(52,211,153,.7),transparent);
+    background-size:100% 200%;animation:wireFlowY 1.2s linear infinite;
+  }
+  .pipe-dot{top:0;left:50%;transform:translate(-50%,-50%)}
+  .pipe-link.active .pipe-dot{animation:pipeTravelY .72s cubic-bezier(.45,0,.25,1) forwards}
+  .pipe-link-label{top:50%;left:calc(50% + 14px);transform:translateY(-50%)}
+  .pipe-node{padding:14px 12px 12px}
+  .pipe-icon{width:38px;height:38px;margin-bottom:7px}
+  .pipe-name{font-size:.84rem}
+  .pipe-role{font-size:.6rem}
+  .pipe-hint{margin-left:0;text-align:left;max-width:100%;flex-basis:100%}
+  .pipe-stats{grid-template-columns:repeat(3,1fr)}
+  .pipe-terminal .log{height:210px}
+  .dlq-box{flex-wrap:wrap}
+  .dlq-box code{margin-left:0}
+  .grid-2,.decision,.cheat{grid-template-columns:1fr}
+  .cheat-card.wide ul{grid-template-columns:1fr}
+  .mnemonic-grid{grid-template-columns:1fr}
+  .hero-meta{gap:6px}
+  .meta-chip{font-size:.7rem}
+  th,td{padding:12px 14px}
+}
+@media (max-width:430px){
+  .actor{width:104px}
+  .actor-name{font-size:.72rem}
+  .stage{height:286px}
+  .btn{padding:11px 16px}
+  .pipe-stats{grid-template-columns:repeat(2,1fr)}
+  .auth-shell{padding:22px}
+  .auth-dialog h2{font-size:1.3rem}
+  .toast-stack{bottom:14px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important}
+}
+
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="url(#brandGrad)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <defs><linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb020"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs>
+          <path d="M4 12h6l2-6 2 12 2-6h4"/>
+        </svg>
+      </span>
+      webhook<span>/</span>ws
+    </a>
+    <nav class="nav-links" aria-label="Навигация">
+      <a href="index.html">← Академия</a>
+      <a href="#basics">Основы</a>
+      <a href="#ways">Способы</a>
+      <a href="#lab">Демо</a>
+      <a href="#webhook">Webhook</a>
+      <a href="#websocket">WebSocket</a>
+      <a href="#integrations">Интеграции</a>
+      <a href="#compare">Сравнение</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="account-btn" id="accountBtn" type="button" data-state="local" aria-haspopup="dialog" aria-controls="authDialog" aria-label="Войти в аккаунт">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+        <span class="account-dot" aria-hidden="true"></span>
+        <span class="account-label" id="accountLabel">Войти</span>
+      </button>
+      <a class="nav-cta" href="#lab">
+        К схеме
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+  </div>
+  <div class="nav-progress"><i id="navProgress"></i></div>
+</header>
+
+<main id="top">
+  <section class="hero container">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="pulse-dot"></span> интерактивный урок · 15–20 минут</div>
+        <h1>Как работают<br><span class="grad-amber">webhook</span> и <span class="grad-cyan">websocket</span></h1>
+        <p class="lead">Два способа доставить событие, которые постоянно путают. Разберём на живой схеме: кто начинает разговор, что летит по сети и что делать, чтобы событие не потерялось по дороге.</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#basics">
+            Разобраться
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+          <a class="btn ghost" href="#lab">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
+            Сразу к схеме
+          </a>
+        </div>
+        <div class="hero-meta">
+          <span class="meta-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg> 3 стратегии</span>
+          <span class="meta-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg> живая схема</span>
+          <span class="meta-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></svg> примеры кода</span>
+          <span class="meta-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h16M4 18h10"/></svg> очередь и retry</span>
+          <span class="meta-chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3 8-8"/><path d="M21 12a9 9 0 1 1-5.6-8.3"/></svg> квиз</span>
+        </div>
+      </div>
+
+      <div class="hero-visual" aria-hidden="true">
+        <div class="monitor">
+          <div class="monitor-bar"><i></i><i></i><i></i><b>connection monitor</b></div>
+          <div class="monitor-body">
+            <div class="flow-row">
+              <div class="flow-node amber">shop</div>
+              <div class="flow-track">
+                <div class="flow-line"></div>
+                <div class="flow-pkt amber"></div>
+              </div>
+              <div class="flow-node">crm</div>
+            </div>
+            <div class="flow-label"><span class="chip amber">webhook</span> сервер → сервер · POST по событию</div>
+
+            <div class="monitor-divider"></div>
+
+            <div class="flow-row">
+              <div class="flow-node cyan">browser</div>
+              <div class="flow-track live">
+                <div class="flow-line"></div>
+                <div class="flow-pkt cyan"></div>
+                <div class="flow-pkt cyan reverse"></div>
+              </div>
+              <div class="flow-node">server</div>
+            </div>
+            <div class="flow-label"><span class="chip cyan">websocket</span> браузер ↔ сервер · один канал</div>
+          </div>
+          <div class="monitor-foot"><span class="dot-live"></span> демонстрация · без реальной сети</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="basics">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">01 · фундамент</div>
+        <h2>Кто имеет право заговорить первым?</h2>
+        <p class="lead">Вся путаница начинается с одного вопроса. В обычном HTTP разговор всегда начинает клиент. Сервер физически не может «позвонить» браузеру: у него нет открытого канала в обратную сторону.</p>
+      </div>
+
+      <div class="grid-3">
+        <article class="card cyan">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h11l-3-3M20 17H9l3 3"/></svg>
+            </span>
+            <span class="tag">HTTP</span>
+          </div>
+          <h3>Запрос → ответ</h3>
+          <p>Клиент открывает соединение, отправляет запрос и получает ответ. Короткий разговор по инициативе клиента — идеально для «дай мне данные».</p>
+          <ul>
+            <li>Инициатор — всегда клиент</li>
+            <li>Соединение живёт один обмен</li>
+            <li>Сервер не знает, где браузер</li>
+          </ul>
+        </article>
+
+        <article class="card amber">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9Z"/></svg>
+            </span>
+            <span class="tag">проблема</span>
+          </div>
+          <h3>Событие уже случилось</h3>
+          <p>Заказ оплачен, файл собран, тикет создан. Сервер знает об этом сразу, а браузер — нет, пока снова не спросит. Нужен способ доставить событие.</p>
+          <ul>
+            <li>Опрос: «уже? а сейчас? а сейчас?»</li>
+            <li>Webhook: «позвони вот сюда»</li>
+            <li>WebSocket: «не клади трубку»</li>
+          </ul>
+        </article>
+
+        <article class="card violet">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8 15.8 7M8.2 13.2l7.6 3.8"/></svg>
+            </span>
+            <span class="tag">два выхода</span>
+          </div>
+          <h3>Push вместо вопросов</h3>
+          <p>Можно заставить событие само прийти к тому, кому нужно. Только «адресат» и транспорт будут разными — в этом и вся разница.</p>
+          <ul>
+            <li>Webhook — для другого сервиса</li>
+            <li>WebSocket — для живого клиента</li>
+            <li>Polling — когда проще спросить</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="callout cyan" style="margin-top:20px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+        <div><strong>Главная мысль.</strong> Webhook и WebSocket — не конкуренты. Они решают одну задачу push-доставки, но в разных плоскостях: интеграция между сервисами против интерактивного клиента.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt" id="ways">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">02 · три стратегии</div>
+        <h2>Один вопрос — три разных ответа</h2>
+        <p class="lead">Представьте, что на сервере появилось новое событие. Как клиент или другой сервис узнает о нём? Есть три базовых подхода — и у каждого своя цена.</p>
+      </div>
+
+      <div class="grid-3">
+        <article class="card violet">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </span>
+            <span class="tag">pull</span>
+          </div>
+          <h3>Polling — «я сам спрошу»</h3>
+          <p>Клиент раз в N секунд отправляет запрос: «есть новое?». Сервер отвечает «нет» или отдаёт данные. Просто, предсказуемо, работает везде.</p>
+          <ul>
+            <li><b style="color:#d9d0fa">Плюсы:</b> нет спецпротоколов и инфраструктуры</li>
+            <li><b style="color:#d9d0fa">Минусы:</b> пустые запросы и задержка до N секунд</li>
+            <li><b style="color:#d9d0fa">Когда:</b> редкие обновления, простой дашборд</li>
+          </ul>
+        </article>
+
+        <article class="card amber">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v6h-6"/><path d="M4 20v-6h6"/><path d="M5.6 9A8 8 0 0 1 19 7l1 3M18.4 15A8 8 0 0 1 5 17l-1-3"/></svg>
+            </span>
+            <span class="tag">server → server</span>
+          </div>
+          <h3>Webhook — «позвони мне»</h3>
+          <p>Получатель заранее оставляет URL. Когда в сервисе-источнике происходит событие, тот делает HTTP-запрос на этот URL. Браузер не участвует.</p>
+          <ul>
+            <li><b style="color:#f2d9ac">Плюсы:</b> мгновенно, без постоянного соединения</li>
+            <li><b style="color:#f2d9ac">Минусы:</b> нужен публичный URL, повторы, подпись</li>
+            <li><b style="color:#f2d9ac">Когда:</b> платежи, CRM, CI/CD, интеграции</li>
+          </ul>
+        </article>
+
+        <article class="card cyan">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h10M7 12h10M7 16h6"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg>
+            </span>
+            <span class="tag">duplex</span>
+          </div>
+          <h3>WebSocket — «не клади трубку»</h3>
+          <p>Клиент один раз открывает постоянное соединение. Дальше сервер и клиент отправляют сообщения в любой момент, без новых HTTP-запросов.</p>
+          <ul>
+            <li><b style="color:#bfeef7">Плюсы:</b> миллисекунды, обмен в обе стороны</li>
+            <li><b style="color:#bfeef7">Минусы:</b> reconnect, heartbeat, масштабирование</li>
+            <li><b style="color:#bfeef7">Когда:</b> чат, игры, котировки, collab</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="callout violet" style="margin-top:20px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <div><strong>Родственник, о котором забывают: SSE.</strong> Server-Sent Events — односторонний поток «сервер → браузер» поверх обычного HTTP. Если клиенту нужно только слушать (лента, прогресс, уведомления), SSE часто проще и дешевле WebSocket.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="lab">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">03 · практика</div>
+        <h2>Одно событие — три стратегии</h2>
+        <p class="lead">Переключайте вкладки и запускайте сценарий. Смотрите, кто инициирует запрос, сколько запросов получается и как быстро событие доходит до адресата.</p>
+      </div>
+
+      <div class="lab" id="labBox">
+        <div class="lab-top">
+          <div>
+            <div class="lab-kicker">интерактивная схема</div>
+            <h3 id="labTitle">Опрос (polling)</h3>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Способ доставки">
+            <button class="tab active" data-mode="polling" role="tab" aria-selected="true"><i></i>Polling</button>
+            <button class="tab" data-mode="webhook" role="tab" aria-selected="false"><i></i>Webhook</button>
+            <button class="tab" data-mode="websocket" role="tab" aria-selected="false"><i></i>WebSocket</button>
+          </div>
+        </div>
+
+        <div class="lab-body">
+          <div class="stage" id="stage">
+            <div class="stage-note" id="stageNote">Нет постоянного соединения: каждый вопрос — новый HTTP-запрос.</div>
+            <div class="wire" id="wire"></div>
+            <div class="actor" id="actorA" data-side="left"></div>
+            <div class="actor" id="actorB" data-side="right"></div>
+            <div class="packets" id="packets"></div>
+          </div>
+
+          <div class="lab-controls">
+            <button class="btn primary small" id="runBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
+              <span>Запустить сценарий</span>
+            </button>
+            <button class="btn ghost small" id="resetBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              Сброс
+            </button>
+            <p class="lab-hint" id="labHint">Клиент сам опрашивает сервер с интервалом. Чем короче интервал — тем больше запросов.</p>
+          </div>
+
+          <div class="terminal">
+            <div class="log-head">
+              <span class="log-title"><span class="dot-live"></span> журнал событий</span>
+              <span class="log-legend">t — условное время с начала сценария</span>
+            </div>
+            <div class="log" id="log" aria-live="polite">
+              <div class="log-empty">Нажмите «Запустить сценарий» или переключите вкладку.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:22px">
+        <div class="callout" style="align-items:flex-start">
+          <span class="chip violet">polling</span>
+          <div><strong style="color:#fff">Много запросов.</strong> Два пустых опроса из трёх — норма. Событие ждёт следующего тика.</div>
+        </div>
+        <div class="callout" style="align-items:flex-start">
+          <span class="chip amber">webhook</span>
+          <div><strong style="color:#fff">Один запрос.</strong> Событие само приходит на URL получателя. Нужен публичный адрес и подпись.</div>
+        </div>
+        <div class="callout" style="align-items:flex-start">
+          <span class="chip cyan">websocket</span>
+          <div><strong style="color:#fff">Ноль новых запросов.</strong> Соединение открыто один раз, сообщения идут в обе стороны.</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt" id="webhook">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">04 · webhook</div>
+        <h2>Webhook — это «перезвони мне, когда случится событие»</h2>
+        <p class="lead">Webhook — не отдельный протокол и не магия. Это обычный HTTP-запрос, который сервис-источник делает на заранее согласованный URL получателя. Просто инициатор — не браузер, а другой сервер.</p>
+      </div>
+
+      <div class="callout amber">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.2-1.2a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z"/></svg>
+        <div><strong>Аналогия.</strong> Вы оставляете в химчистке номер телефона. Когда заказ готов, звонят вам — не нужно звонить каждые пять минут. URL webhook — это номер телефона, событие — готовый заказ. Секрет подписи — это кодовая фраза, по которой вы понимаете, что звонят действительно из химчистки.</div>
+      </div>
+
+      <div class="split" style="margin-top:30px">
+        <div>
+          <span class="kicker">как это работает</span>
+          <div class="steps">
+            <div class="step">
+              <div class="step-num">1</div>
+              <div>
+                <h3>Получатель регистрирует URL</h3>
+                <p>CRM сообщает магазину: «стучись на <code style="color:#8fd9e8">https://crm.example.com/webhooks/orders</code>». Обычно настраивается в кабинете или через API.</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">2</div>
+              <div>
+                <h3>В источнике происходит событие</h3>
+                <p>Оплата, регистрация, деплой, новый тикет. Источник формирует событие и хочет уведомить подписчика.</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">3</div>
+              <div>
+                <h3>Источник делает HTTP POST</h3>
+                <p>На URL получателя уходит JSON. В заголовках — id события, время и подпись. Это исходящий запрос, а не ответ на чей-то запрос.</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">4</div>
+              <div>
+                <h3>Получатель проверяет и отвечает 2xx</h3>
+                <p>Проверяет подпись, сохраняет событие и быстро отвечает <code style="color:#8fd9e8">200 OK</code>. Тяжёлую работу уносит в очередь, чтобы не держать соединение.</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">5</div>
+              <div>
+                <h3>При сбое источник повторяет</h3>
+                <p>Нет ответа или 5xx? Доставка повторяется с нарастающей паузой. Поэтому один и тот же webhook может прийти дважды.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <span class="kicker">что летит по сети</span>
+          <div class="code">
+            <div class="code-head">
+              <span class="code-dots"><i></i><i></i><i></i></span>
+              HTTP-запрос · магазин → CRM
+              <b>POST</b>
+            </div>
+<pre><span class="c">POST /webhooks/orders HTTP/1.1</span>
+<span class="p">Host:</span> crm.example.com
+<span class="p">Content-Type:</span> application/json
+<span class="p">X-Webhook-Id:</span> evt_42
+<span class="p">X-Webhook-Timestamp:</span> 1793620800
+<span class="p">X-Webhook-Signature:</span> 5f3c9a...
+
+{
+  <span class="s">"id"</span>: <span class="s">"evt_42"</span>,
+  <span class="s">"type"</span>: <span class="s">"order.paid"</span>,
+  <span class="s">"created_at"</span>: <span class="s">"2026-11-02T12:00:00Z"</span>,
+  <span class="s">"data"</span>: {
+    <span class="s">"order_id"</span>: <span class="n">1042</span>,
+    <span class="s">"amount"</span>: <span class="n">4990</span>,
+    <span class="s">"currency"</span>: <span class="s">"RUB"</span>
+  }
+}</pre>
+          </div>
+          <p class="note"><b>Зачем id:</b> по нему получатель понимает, что это повтор, и не создаёт второй заказ. <b>Зачем timestamp:</b> чтобы отклонить старый перехваченный запрос.</p>
+
+          <div class="callout green" style="margin-top:18px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+            <div><strong>Подпись.</strong> HMAC-SHA256 от сырого тела и секрета. Получатель считает её заново и сравнивает. Секрет знают только две стороны, а timestamp не даёт повторно отправить старый запрос.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:36px">
+        <div>
+          <span class="kicker">приём webhook · node.js</span>
+          <div class="code">
+            <div class="code-head">
+              <span class="code-dots"><i></i><i></i><i></i></span>
+              webhook-receiver.js
+              <b>Express</b>
+            </div>
+<pre><span class="k">import</span> express <span class="k">from</span> <span class="s">"express"</span>;
+<span class="k">import</span> crypto <span class="k">from</span> <span class="s">"node:crypto"</span>;
+
+<span class="k">const</span> app = express();
+
+<span class="c">// Сырое тело нужно для подписи — не парсите JSON заранее</span>
+app.post(<span class="s">"/webhooks/orders"</span>, express.raw({ type: <span class="s">"application/json"</span> }), <span class="k">async</span> (req, res) =&gt; {
+  <span class="k">const</span> signature = req.get(<span class="s">"X-Webhook-Signature"</span>) ?? <span class="s">""</span>;
+  <span class="k">const</span> expected = crypto
+    .createHmac(<span class="s">"sha256"</span>, process.env.WEBHOOK_SECRET)
+    .update(req.body)
+    .digest(<span class="s">"hex"</span>);
+
+  <span class="k">const</span> valid =
+    signature.length === expected.length &amp;&amp;
+    crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+
+  <span class="k">if</span> (!valid) <span class="k">return</span> res.status(<span class="n">401</span>).end();
+
+  <span class="k">const</span> event = JSON.parse(req.body.toString());
+
+  <span class="c">// At-least-once: event.id может прийти повторно</span>
+  <span class="k">if</span> (<span class="k">await</span> db.events.exists(event.id)) <span class="k">return</span> res.status(<span class="n">200</span>).end();
+  <span class="k">await</span> db.events.insert(event.id);
+  <span class="k">await</span> queue.add(<span class="s">"order.paid"</span>, event.data);
+
+  res.status(<span class="n">200</span>).end(); <span class="c">// подтвердили быстро</span>
+});</pre>
+          </div>
+        </div>
+
+        <div>
+          <span class="kicker">правила надёжности</span>
+          <ul class="checklist">
+            <li><b>HTTPS и подпись.</b> Секрет — только на серверах, не в браузере и не в query string.</li>
+            <li><b>2xx за пару секунд.</b> Сохранили событие — ответили; обработка идёт в очереди.</li>
+            <li><b>Идемпотентность по event.id.</b> Повторная доставка не должна создавать дубль.</li>
+            <li><b>Retry с backoff.</b> Источник повторяет при 5xx и таймауте — это норма, а не баг.</li>
+            <li><b>Свежесть timestamp.</b> Отклоняйте запросы старше нескольких минут.</li>
+            <li><b>Логи и replay.</b> Сохраняйте сырые события, чтобы можно было переиграть вручную.</li>
+            <li><b>Порядок не гарантирован.</b> Ориентируйтесь на время события или версию, а не на порядок прихода.</li>
+          </ul>
+
+          <div class="callout amber" style="margin-top:20px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>
+            <div><strong>Типичная ошибка:</strong> ответить <code style="color:#f2d9ac">200 OK</code> и только потом сохранить событие. Если процесс упадёт между этими шагами, источник решит, что всё доставлено, и событие потеряется.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:26px">
+        <div class="card">
+          <div class="card-top">
+            <span class="icon-box" style="--accent:var(--red);--soft:rgba(251,113,133,.1)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </span>
+            <span class="tag">чего не умеет</span>
+          </div>
+          <h3>Ограничения webhook</h3>
+          <ul>
+            <li>Не работает «в браузер»: получатель — сервер с публичным URL</li>
+            <li>Не гарантирует ровно одну доставку и порядок</li>
+            <li>Не держит состояние: каждое событие — отдельный запрос</li>
+            <li>Требует, чтобы получатель был доступен снаружи</li>
+          </ul>
+        </div>
+
+        <div class="card">
+          <div class="card-top">
+            <span class="icon-box" style="--accent:var(--green);--soft:rgba(52,211,153,.1)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M21 12a9 9 0 1 1-5.6-8.3"/></svg>
+            </span>
+            <span class="tag">хорошая практика</span>
+          </div>
+          <h3>Мини-чеклист получателя</h3>
+          <ul>
+            <li>Сырое тело + HMAC + timingSafeEqual</li>
+            <li>Проверка timestamp и id события</li>
+            <li>Быстрый 2xx, работа — в очереди</li>
+            <li>Таблица обработанных event.id</li>
+            <li>Алерт на всплеск 5xx и таймаутов</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="websocket">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">05 · websocket</div>
+        <h2>WebSocket — это открытая телефонная линия</h2>
+        <p class="lead">Вы звоните в справочную и не кладёте трубку. Оператор может ответить сразу, вы можете задать новый вопрос, не набирая номер заново. Соединение одно, а сообщений — сколько угодно, в обе стороны.</p>
+      </div>
+
+      <div class="callout cyan">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h10M7 12h10M7 16h6"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg>
+        <div><strong>Важно:</strong> WebSocket начинается как HTTP-запрос с заголовком <code style="color:#bfeef7">Upgrade</code>, но после ответа <code style="color:#bfeef7">101</code> HTTP заканчивается. Дальше по тому же TCP-соединению идут кадры WebSocket — со своими правилами, пингами и закрытием.</div>
+      </div>
+
+      <div class="split" style="margin-top:30px">
+        <div>
+          <span class="kicker">рукопожатие</span>
+          <div class="code">
+            <div class="code-head">
+              <span class="code-dots"><i></i><i></i><i></i></span>
+              HTTP/1.1 → WebSocket
+              <b>handshake</b>
+            </div>
+<pre><span class="c">// 1. Клиент просит переключить протокол</span>
+<span class="k">GET</span> /ws HTTP/1.1
+<span class="p">Host:</span> api.example.com
+<span class="p">Upgrade:</span> websocket
+<span class="p">Connection:</span> Upgrade
+<span class="p">Sec-WebSocket-Key:</span> dGhlIHNhbXBsZSBub25jZQ==
+<span class="p">Sec-WebSocket-Version:</span> 13
+
+<span class="c">// 2. Сервер соглашается</span>
+<span class="n">HTTP/1.1 101</span> Switching Protocols
+<span class="p">Upgrade:</span> websocket
+<span class="p">Connection:</span> Upgrade
+<span class="p">Sec-WebSocket-Accept:</span> s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
+
+<span class="c">// 3. Дальше — уже не HTTP, а WS-фреймы</span></pre>
+          </div>
+          <p class="note"><b>101 Switching Protocols</b> — не ошибка и не «редирект». Это согласие на смену протокола. Соединение при этом не пересоздаётся.</p>
+        </div>
+
+        <div>
+          <span class="kicker">жизненный цикл</span>
+          <p style="color:var(--muted);font-size:.9rem;line-height:1.7">Соединение — это ресурс с состоянием. Его нужно открыть, поддерживать живым и уметь восстановить. Браузер сам этого не сделает.</p>
+          <div class="lifecycle">
+            <span class="lc">CONNECTING</span><i>→</i>
+            <span class="lc on">OPEN</span><i>→</i>
+            <span class="lc">messages</span><i>→</i>
+            <span class="lc">ping / pong</span><i>→</i>
+            <span class="lc">CLOSING</span><i>→</i>
+            <span class="lc">CLOSED</span><i>↻</i>
+            <span class="lc on">reconnect</span>
+          </div>
+
+          <ul class="checklist" style="margin-top:20px">
+            <li><b>OPEN</b> — можно отправлять и принимать сообщения.</li>
+            <li><b>Ping/pong</b> — проверка, что канал жив. Без него «мёртвое» соединение можно не заметить часами.</li>
+            <li><b>CLOSED</b> — штатное или аварийное закрытие. Код закрытия помогает понять причину.</li>
+            <li><b>Reconnect</b> — клиент сам открывает новое соединение и заново подписывается на каналы.</li>
+          </ul>
+
+          <div class="callout violet" style="margin-top:18px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+            <div><strong>Состояние не переживает переподключение.</strong> После reconnect нужно снова отправить <code style="color:#d9d0fa">subscribe</code> и восстановить пропущенные данные — например, запросить снимок состояния.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:36px">
+        <div>
+          <span class="kicker">клиент · браузер</span>
+          <div class="code">
+            <div class="code-head">
+              <span class="code-dots"><i></i><i></i><i></i></span>
+              browser.js
+              <b>WebSocket API</b>
+            </div>
+<pre><span class="k">let</span> socket;
+<span class="k">let</span> attempt = <span class="n">0</span>;
+
+<span class="k">function</span> <span class="f">connect</span>() {
+  socket = <span class="k">new</span> WebSocket(<span class="s">"wss://api.example.com/ws"</span>);
+
+  socket.onopen = () =&gt; {
+    attempt = <span class="n">0</span>;
+    socket.send(JSON.stringify({
+      type: <span class="s">"subscribe"</span>,
+      channel: <span class="s">"prices:BTC"</span>
+    }));
+  };
+
+  socket.onmessage = (event) =&gt; {
+    <span class="k">const</span> msg = JSON.parse(event.data);
+    renderPrice(msg);
+  };
+
+  socket.onclose = () =&gt; {
+    <span class="c">// exponential backoff + jitter</span>
+    <span class="k">const</span> delay = Math.min(<span class="n">30_000</span>, <span class="n">500</span> * <span class="n">2</span> ** attempt++);
+    setTimeout(connect, delay + Math.random() * <span class="n">300</span>);
+  };
+}
+
+connect();</pre>
+          </div>
+        </div>
+
+        <div>
+          <span class="kicker">сервер · node.js</span>
+          <div class="code">
+            <div class="code-head">
+              <span class="code-dots"><i></i><i></i><i></i></span>
+              ws-server.js
+              <b>ws</b>
+            </div>
+<pre><span class="k">import</span> { WebSocketServer } <span class="k">from</span> <span class="s">"ws"</span>;
+
+<span class="k">const</span> wss = <span class="k">new</span> WebSocketServer({
+  server: httpServer,
+  path: <span class="s">"/ws"</span>
+});
+
+wss.on(<span class="s">"connection"</span>, (ws, req) =&gt; {
+  <span class="k">const</span> user = authenticate(req); <span class="c">// токен</span>
+  <span class="k">if</span> (!user) <span class="k">return</span> ws.close(<span class="n">4401</span>, <span class="s">"unauthorized"</span>);
+
+  ws.on(<span class="s">"message"</span>, (raw) =&gt; {
+    <span class="k">const</span> msg = JSON.parse(raw.toString());
+    <span class="k">if</span> (msg.type === <span class="s">"subscribe"</span>) {
+      subscribe(ws, msg.channel);
+    }
+  });
+
+  <span class="k">const</span> heartbeat = setInterval(() =&gt; ws.ping(), <span class="n">30_000</span>);
+  ws.on(<span class="s">"close"</span>, () =&gt; clearInterval(heartbeat));
+});</pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:36px">
+        <div>
+          <span class="kicker">что учесть в продакшене</span>
+          <ul class="checklist">
+            <li><b>wss:// и авторизация при handshake.</b> Токен — в заголовке или первом сообщении, не в query string.</li>
+            <li><b>Reconnect с backoff + jitter.</b> Иначе после падения сервера все клиенты придут одновременно.</li>
+            <li><b>Heartbeat.</b> Ping/pong и таймаут на «мёртвое» соединение.</li>
+            <li><b>Схема сообщений.</b> Тип, версия, валидация. Ошибка в одном сообщении не должна ронять канал.</li>
+            <li><b>Backpressure.</b> Если клиент не успевает читать, буфер растёт — ограничивайте очередь.</li>
+            <li><b>Масштабирование.</b> Несколько инстансов → sticky sessions или pub/sub (Redis, NATS).</li>
+            <li><b>Graceful shutdown.</b> Закрывайте соединения с кодом и причиной, а не просто убивайте процесс.</li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="callout amber">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>
+            <div><strong>WebSocket не всегда нужен.</strong> Если обновления редкие — хватит polling. Если поток только от сервера — SSE проще. Если событие нужно другому сервису — это webhook, а не WebSocket.</div>
+          </div>
+
+          <div class="card" style="margin-top:18px">
+            <div class="card-top">
+              <span class="icon-box" style="--accent:var(--cyan);--soft:rgba(34,211,238,.1)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V10M18 20V4M6 20v-4"/></svg>
+              </span>
+              <span class="tag">цена</span>
+            </div>
+            <h3>Что вы получаете и чем платите</h3>
+            <ul>
+              <li><b style="color:#bfeef7">Получаете:</b> минимальную задержку и обмен в обе стороны</li>
+              <li><b style="color:#bfeef7">Платите:</b> состоянием соединения и его жизненным циклом</li>
+              <li><b style="color:#bfeef7">Не забываете:</b> авторизацию, лимиты, heartbeat, reconnect</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="compare">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">06 · сравнение</div>
+        <h2>Одна таблица, чтобы больше не путать</h2>
+        <p class="lead">Webhook — про интеграцию сервисов. WebSocket — про интерактивность в браузере. Polling — про простоту, когда скорость не критична.</p>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Критерий</th>
+              <th class="th-amber">Webhook</th>
+              <th class="th-cyan">WebSocket</th>
+              <th class="th-violet">Polling</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Инициатор</td>
+              <td>Сервис-источник события</td>
+              <td>Клиент — только на handshake</td>
+              <td>Клиент — на каждый запрос</td>
+            </tr>
+            <tr>
+              <td>Направление</td>
+              <td>Сервер → сервер</td>
+              <td>Оба направления</td>
+              <td>Клиент ↔ сервер, по запросу</td>
+            </tr>
+            <tr>
+              <td>Соединение</td>
+              <td>Новое на каждое событие</td>
+              <td>Одно долгоживущее</td>
+              <td>Новое на каждый опрос</td>
+            </tr>
+            <tr>
+              <td>Транспорт</td>
+              <td>HTTP POST</td>
+              <td>TCP + WebSocket-фреймы</td>
+              <td>HTTP</td>
+            </tr>
+            <tr>
+              <td>Задержка</td>
+              <td class="mid">Секунды после события</td>
+              <td class="yes">Миллисекунды</td>
+              <td class="no">До интервала опроса</td>
+            </tr>
+            <tr>
+              <td>Кто понимает</td>
+              <td>Любой сервер с публичным URL</td>
+              <td>Браузеры и большинство языков</td>
+              <td>Любой HTTP-клиент</td>
+            </tr>
+            <tr>
+              <td>Сложность</td>
+              <td class="mid">Средняя</td>
+              <td class="no">Высокая</td>
+              <td class="yes">Низкая</td>
+            </tr>
+            <tr>
+              <td>Доставка</td>
+              <td>At-least-once + retries</td>
+              <td>Пока канал жив; нужен reconnect</td>
+              <td>Клиент сам повторяет опрос</td>
+            </tr>
+            <tr>
+              <td>Типичный кейс</td>
+              <td>Оплаты, CRM, CI/CD, уведомления сервисов</td>
+              <td>Чат, игры, котировки, совместное редактирование</td>
+              <td>Редкие обновления, простой дашборд</td>
+            </tr>
+            <tr>
+              <td>Масштабирование</td>
+              <td>Обычные HTTP-инстансы</td>
+              <td>Sticky sessions или pub/sub</td>
+              <td>Кэш и лимиты на частоту</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout green" style="margin-top:20px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M21 12a9 9 0 1 1-5.6-8.3"/></svg>
+        <div><strong>Правило выбора.</strong> Событие нужно другому сервису — webhook. Нужен живой обмен с браузером — WebSocket. Нужно просто периодически обновлять данные — polling или SSE.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt" id="choose">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">07 · выбор</div>
+        <h2>Что выбрать под задачу</h2>
+        <p class="lead">Четыре типичных сценария и рекомендация. Начните с самого простого инструмента, который решает задачу.</p>
+      </div>
+
+      <div class="decision">
+        <div class="decision-item">
+          <span class="scenario">Оплата прошла — нужно уведомить CRM и склад</span>
+          <span class="rec amber">Webhook</span>
+          <p>Событие редкое, сервисы не должны держать соединение. Получатель оставляет URL, источник делает POST и повторяет при сбое.</p>
+        </div>
+        <div class="decision-item">
+          <span class="scenario">Чат или уведомления в браузере в реальном времени</span>
+          <span class="rec cyan">WebSocket</span>
+          <p>Нужна мгновенная доставка в обе стороны. Понадобятся reconnect, heartbeat и авторизация при подключении.</p>
+        </div>
+        <div class="decision-item">
+          <span class="scenario">Прогресс длительной задачи в браузере</span>
+          <span class="rec green">SSE / WebSocket</span>
+          <p>Если поток только от сервера — начните с SSE: проще, чем WebSocket, и работает поверх обычного HTTP.</p>
+        </div>
+        <div class="decision-item">
+          <span class="scenario">Раз в минуту обновлять счётчик на дашборде</span>
+          <span class="rec violet">Polling</span>
+          <p>Задержка в минуту устраивает. Простой GET раз в интервал дешевле и надёжнее, чем постоянное соединение.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="integrations">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">08 · интеграции</div>
+        <h2>Событие отправили. Как его не потерять?</h2>
+        <p class="lead">Webhook отвечает на вопрос «как доставить». Интеграция отвечает на другой: «что делать, если получатель недоступен, упал или подтверждение потерялось». В продакшене между сервисами почти всегда появляется очередь.</p>
+      </div>
+
+      <div class="callout green">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/></svg>
+        <div><strong>Аналогия.</strong> Очередь — это склад между магазином и курьером. Заказ уже оформлен, но получатель не обязан стоять у двери. Посылка лежит на складе, пока её не заберут. Если адрес недоступен — попытки повторяются, а после лимита посылка уходит в отдел разбора (DLQ), чтобы не блокировать остальные доставки.</div>
+      </div>
+
+      <div class="split" style="margin-top:30px">
+        <div>
+          <span class="kicker">путь события</span>
+          <div class="steps">
+            <div class="step">
+              <div class="step-num">1</div>
+              <div>
+                <h3>Фиксируем данные и событие вместе</h3>
+                <p>В одной транзакции меняем заказ и кладём событие в <code style="color:#8fd9e8">outbox</code>. Иначе можно сохранить заказ, но не отправить событие — классическая проблема dual-write.</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">2</div>
+              <div>
+                <h3>Публикуем в брокер</h3>
+                <p>Отдельный relay читает outbox и отправляет <code style="color:#8fd9e8">order.paid</code> в очередь. Брокер хранит сообщение, пока потребитель не подтвердит обработку.</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">3</div>
+              <div>
+                <h3>Потребитель забирает сообщение</h3>
+                <p>Ему не нужно быть онлайн в момент события. Очередь сглаживает пики и развязывает сервисы: producer и consumer живут в разном темпе.</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">4</div>
+              <div>
+                <h3>Обрабатывает и отправляет ack</h3>
+                <p>Подтверждение — только после успешного коммита. Если ack потерялся, брокер решит, что сообщение не обработано, и доставит его снова.</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-num">5</div>
+              <div>
+                <h3>Сбой → retry → DLQ</h3>
+                <p>Повторы идут с backoff и лимитом. После исчерпания попыток сообщение уходит в DLQ, чтобы «ядовитое» событие не крутилось в очереди вечно.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <span class="kicker">три гарантии доставки</span>
+          <div class="card green" style="margin-top:24px">
+            <div class="card-top">
+              <span class="icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+              </span>
+              <span class="tag">delivery semantics</span>
+            </div>
+            <h3>Что именно обещает брокер</h3>
+            <ul>
+              <li><b style="color:#c2f2df">at-most-once</b> — может потеряться, зато без дублей. Подходит для необязательных сигналов.</li>
+              <li><b style="color:#c2f2df">at-least-once</b> — не теряется, но может прийти дважды. Нужна идемпотентность.</li>
+              <li><b style="color:#c2f2df">exactly-once</b> — ровно один раз. На практике это чаще at-least-once + идемпотентный consumer.</li>
+            </ul>
+          </div>
+
+          <div class="callout amber" style="margin-top:18px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4M12 17h.01"/></svg>
+            <div><strong>Не ищите «кнопку exactly-once».</strong> Гарантия обычно живёт в пределах одного брокера или транзакции. На стыке двух систем всё равно понадобится idempotency key.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pipe-lab" id="pipeLab">
+        <div class="pipe-head">
+          <div>
+            <div class="lab-kicker">интерактивный конвейер</div>
+            <h3>Что происходит после publish</h3>
+          </div>
+          <div class="pipe-modes" role="tablist" aria-label="Сценарий доставки">
+            <button class="pipe-mode active" data-scenario="ok" role="tab" aria-selected="true"><i></i>Норма</button>
+            <button class="pipe-mode" data-scenario="ack" role="tab" aria-selected="false"><i></i>Потеря ack</button>
+            <button class="pipe-mode" data-scenario="fail" role="tab" aria-selected="false"><i></i>Постоянный сбой</button>
+          </div>
+        </div>
+
+        <div class="pipe-body">
+          <div class="pipe-flow">
+            <div class="pipe-node" id="pipeProducer">
+              <span class="pipe-badge">producer</span>
+              <div class="pipe-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+              </div>
+              <div class="pipe-name">Магазин</div>
+              <div class="pipe-role">создаёт событие</div>
+              <div class="pipe-state" id="producerState">idle</div>
+              <div class="outbox-tag" id="outboxTag" hidden>outbox</div>
+            </div>
+
+            <div class="pipe-link" id="pipeLink1" aria-hidden="true">
+              <span class="pipe-line"></span>
+              <i class="pipe-dot"></i>
+              <span class="pipe-link-label">publish</span>
+            </div>
+
+            <div class="pipe-node queue" id="pipeBroker">
+              <span class="pipe-badge">broker</span>
+              <div class="pipe-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="4" rx="1.5"/><rect x="3" y="10" width="18" height="4" rx="1.5"/><rect x="3" y="16" width="18" height="4" rx="1.5"/></svg>
+              </div>
+              <div class="pipe-name">Очередь</div>
+              <div class="pipe-role">orders · at-least-once</div>
+              <div class="queue-items" id="queueItems"><span class="queue-empty">пусто</span></div>
+              <div class="pipe-state" id="brokerState">в очереди: 0</div>
+            </div>
+
+            <div class="pipe-link" id="pipeLink2" aria-hidden="true">
+              <span class="pipe-line"></span>
+              <i class="pipe-dot"></i>
+              <span class="pipe-link-label">deliver</span>
+            </div>
+
+            <div class="pipe-node" id="pipeConsumer">
+              <span class="pipe-badge">consumer</span>
+              <div class="pipe-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </div>
+              <div class="pipe-name">CRM</div>
+              <div class="pipe-role">обрабатывает</div>
+              <div class="pipe-state" id="consumerState">idle</div>
+            </div>
+          </div>
+
+          <div class="pipe-controls">
+            <button class="btn primary small" id="pipeRunBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>
+              <span>Запустить конвейер</span>
+            </button>
+            <button class="btn ghost small" id="pipeResetBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              Сброс
+            </button>
+            <label class="pipe-switch">
+              <input type="checkbox" id="outboxToggle">
+              <span class="switch-track" aria-hidden="true"><i></i></span>
+              <span>Outbox</span>
+            </label>
+            <p class="pipe-hint" id="pipeHint">Очередь хранит событие, пока потребитель не подтвердит обработку.</p>
+          </div>
+
+          <div class="pipe-stats" aria-live="polite">
+            <div class="pipe-stat"><b id="statPublished">0</b><span>публикаций</span></div>
+            <div class="pipe-stat"><b id="statDelivered">0</b><span>доставок</span></div>
+            <div class="pipe-stat"><b id="statRetries">0</b><span>retry</span></div>
+            <div class="pipe-stat"><b id="statDupes">0</b><span>дублей</span></div>
+            <div class="pipe-stat"><b id="statDlq">0</b><span>в DLQ</span></div>
+          </div>
+
+          <div class="terminal pipe-terminal">
+            <div class="log-head">
+              <span class="log-title"><span class="dot-live"></span> журнал конвейера</span>
+              <span class="log-legend" id="pipeClock">t = 0.0s</span>
+            </div>
+            <div class="log" id="pipeLog" aria-live="polite">
+              <div class="log-empty">Выберите сценарий и нажмите «Запустить конвейер».</div>
+            </div>
+          </div>
+
+          <div class="dlq-box" id="dlqBox" hidden>
+            <span class="chip red">DLQ</span>
+            <div>
+              <strong>Сообщение отправлено в DLQ</strong>
+              <p id="dlqText">После лимита попыток событие не блокирует очередь. Его можно изучить, исправить причину и переиграть.</p>
+            </div>
+            <code id="dlqCode">evt_42</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-top:22px">
+        <article class="card green">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+            </span>
+            <span class="tag">retry</span>
+          </div>
+          <h3>Повторяйте с умом</h3>
+          <p>Exponential backoff и jitter не дают всем потребителям бить по упавшему сервису одновременно. Обязательно ограничьте число попыток и общий бюджет времени.</p>
+          <ul>
+            <li>Пауза растёт: 1s → 2s → 4s</li>
+            <li>Jitter размазывает шторм повторов</li>
+            <li>После лимита — не бесконечный retry</li>
+          </ul>
+        </article>
+
+        <article class="card amber">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg>
+            </span>
+            <span class="tag">DLQ</span>
+          </div>
+          <h3>Карантин для «ядовитых»</h3>
+          <p>DLQ — не свалка, а рабочий инструмент. Сообщение после N неудач уходит туда, чтобы не блокировать очередь. Дальше: алерт, разбор, исправление и replay.</p>
+          <ul>
+            <li>Лимит попыток и причина отказа</li>
+            <li>Алерт на рост DLQ</li>
+            <li>Ручной или автоматический replay</li>
+          </ul>
+        </article>
+
+        <article class="card cyan">
+          <div class="card-top">
+            <span class="icon-box">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+            </span>
+            <span class="tag">outbox</span>
+          </div>
+          <h3>Атомарность без 2PC</h3>
+          <p>Сначала в одной транзакции сохраняем изменение и событие в outbox. Потом отдельный relay публикует его в брокер. Если публикация упадёт, событие останется в БД.</p>
+          <ul>
+            <li>Нет dual-write между БД и брокером</li>
+            <li>Relay можно перезапускать</li>
+            <li>Событие переживёт падение сервиса</li>
+          </ul>
+        </article>
+      </div>
+
+      <div class="split" style="margin-top:36px">
+        <div>
+          <span class="kicker">producer · outbox · node.js</span>
+          <div class="code">
+            <div class="code-head">
+              <span class="code-dots"><i></i><i></i><i></i></span>
+              outbox-publisher.js
+              <b>PostgreSQL</b>
+            </div>
+<pre><span class="c">// 1. Заказ и событие — в одной транзакции</span>
+<span class="k">await</span> db.transaction(<span class="k">async</span> (tx) =&gt; {
+  <span class="k">await</span> tx.query(
+    <span class="s">"UPDATE orders SET status = 'paid' WHERE id = $1"</span>,
+    [orderId]
+  );
+  <span class="k">await</span> tx.query(
+    <span class="s">"INSERT INTO outbox (id, type, payload) VALUES ($1, $2, $3)"</span>,
+    [eventId, <span class="s">"order.paid"</span>, JSON.stringify(payload)]
+  );
+});
+
+<span class="c">// 2. Отдельный relay читает outbox и публикует</span>
+<span class="c">//    в брокер, затем помечает запись отправленной</span></pre>
+          </div>
+        </div>
+
+        <div>
+          <span class="kicker">consumer · идемпотентность · node.js</span>
+          <div class="code">
+            <div class="code-head">
+              <span class="code-dots"><i></i><i></i><i></i></span>
+              order-consumer.js
+              <b>at-least-once</b>
+            </div>
+<pre><span class="k">async function</span> <span class="f">handle</span>(msg) {
+  <span class="k">const</span> event = JSON.parse(msg.value);
+
+  <span class="k">await</span> db.transaction(<span class="k">async</span> (tx) =&gt; {
+    <span class="c">// Повторная доставка не создаст второй эффект</span>
+    <span class="k">const</span> inserted = <span class="k">await</span> tx.query(
+      <span class="s">"INSERT INTO processed_events (id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id"</span>,
+      [event.id]
+    );
+    <span class="k">if</span> (!inserted.rowCount) <span class="k">return</span>;
+
+    <span class="k">await</span> tx.query(
+      <span class="s">"UPDATE orders SET status = 'paid' WHERE id = $1"</span>,
+      [event.data.order_id]
+    );
+  });
+
+  <span class="c">// ack — только после успешного коммита</span>
+  <span class="k">await</span> consumer.commit(msg);
+}</pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:36px">
+        <div>
+          <span class="kicker">правила интеграции</span>
+          <ul class="checklist">
+            <li><b>Очередь — буфер, а не гарантия «ровно один раз».</b> Она делает доставку повторяемой.</li>
+            <li><b>Идемпотентность по event.id.</b> Храните обработанные id и не применяйте эффект дважды.</li>
+            <li><b>Ack после коммита, не до.</b> Иначе падение между ack и записью потеряет событие.</li>
+            <li><b>Retry с backoff + jitter и лимитом.</b> Бесконечные повторы — это не надёжность, а усиление сбоя.</li>
+            <li><b>DLQ + алерт + replay.</b> Сообщение должно быть видно, а не исчезать в логах.</li>
+            <li><b>Outbox для атомарности.</b> Изменение данных и событие должны коммититься вместе.</li>
+            <li><b>Порядок — только в пределах ключа/партиции.</b> Глобального порядка в распределённой очереди обычно нет.</li>
+            <li><b>Метрики:</b> consumer lag, retry rate, размер DLQ и возраст старейшего сообщения.</li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="callout green">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3 8-8"/><path d="M21 12a9 9 0 1 1-5.6-8.3"/></svg>
+            <div><strong>Формула надёжности.</strong> at-least-once + идемпотентный consumer + DLQ + outbox. «Exactly-once end-to-end» — не кнопка в брокере, а результат аккуратной работы с id и транзакциями.</div>
+          </div>
+
+          <div class="card" style="margin-top:18px">
+            <div class="card-top">
+              <span class="icon-box" style="--accent:var(--red);--soft:rgba(251,113,133,.1)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </span>
+              <span class="tag">антипаттерны</span>
+            </div>
+            <h3>Что ломает интеграцию</h3>
+            <ul>
+              <li>Ack до сохранения результата</li>
+              <li>Бесконечный retry без DLQ</li>
+              <li>Расчёт на глобальный порядок событий</li>
+              <li>Публикация в брокер до коммита в БД</li>
+              <li>Отсутствие метрик lag и DLQ</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="quiz">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">09 · проверка</div>
+        <h2>Десять вопросов, чтобы закрепить</h2>
+        <p class="lead">Выберите ответ — сразу увидите объяснение. Это не экзамен: ошибка здесь стоит дешевле, чем в продакшене.</p>
+      </div>
+
+      <div class="quiz-best" id="quizBest" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9L12 3Z"/></svg>
+        <span id="quizBestLabel">Лучший результат</span>: <b id="quizBestScore">0 / 10</b>
+        <span class="qb-note" id="quizBestNote">сохраняется в браузере</span>
+      </div>
+
+      <div class="quiz-bar">
+        <span id="quizProgress">0 / 10</span>
+        <div class="quiz-track"><i id="quizBar"></i></div>
+        <span>отвечено</span>
+      </div>
+
+      <div class="quiz" id="quizList"></div>
+
+      <div class="quiz-result" id="quizResult" hidden>
+        <div class="score" id="quizScore">0 / 10</div>
+        <p id="quizVerdict"></p>
+        <button class="btn ghost small" id="quizRestart">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          Пройти заново
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="section alt" id="cheat">
+    <div class="container">
+      <div class="section-head">
+        <div class="eyebrow">10 · шпаргалка</div>
+        <h2>Всё, что нужно помнить</h2>
+        <p class="lead">Если завтра спросят «чем отличается webhook от websocket» или «почему событие пришло дважды», начните с этой страницы.</p>
+      </div>
+
+      <div class="cheat">
+        <div class="cheat-card amber">
+          <h3>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4v6h-6"/><path d="M4 20v-6h6"/><path d="M5.6 9A8 8 0 0 1 19 7l1 3M18.4 15A8 8 0 0 1 5 17l-1-3"/></svg>
+            Webhook
+          </h3>
+          <div class="sub">HTTP POST по событию · сервер → сервер</div>
+          <ul>
+            <li>Инициатор — сервис, где произошло событие</li>
+            <li>Нужен публичный HTTPS URL получателя</li>
+            <li>Подпись (HMAC) + проверка timestamp</li>
+            <li>Быстрый 2xx, тяжёлая работа — в очередь</li>
+            <li>Идемпотентность по event.id</li>
+            <li>Повторы с backoff и DLQ</li>
+            <li>Порядок не гарантирован</li>
+          </ul>
+        </div>
+
+        <div class="cheat-card cyan">
+          <h3>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 8h10M7 12h10M7 16h6"/><rect x="3" y="4" width="18" height="16" rx="3"/></svg>
+            WebSocket
+          </h3>
+          <div class="sub">Постоянное соединение · клиент ↔ сервер</div>
+          <ul>
+            <li>Начинается с HTTP handshake → 101</li>
+            <li>Дальше — WS-фреймы по тому же TCP</li>
+            <li>Одно соединение, много сообщений</li>
+            <li>Reconnect с backoff + jitter</li>
+            <li>Heartbeat ping/pong</li>
+            <li>Авторизация при подключении</li>
+            <li>Масштаб: sticky sessions или pub/sub</li>
+          </ul>
+        </div>
+
+        <div class="cheat-card green wide">
+          <h3>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/><path d="m17 15 3 3-3 3"/></svg>
+            Интеграции
+          </h3>
+          <div class="sub">Очередь · retry · DLQ · outbox</div>
+          <ul>
+            <li>Очередь — буфер, а не гарантия «ровно один раз»</li>
+            <li>at-least-once + идемпотентность по event.id</li>
+            <li>Retry с backoff + jitter и лимитом попыток</li>
+            <li>После лимита — DLQ, алерт, разбор и replay</li>
+            <li>Outbox: данные и событие в одной транзакции</li>
+            <li>Порядок — только в пределах ключа/партиции</li>
+            <li>Метрики: lag, retry rate, размер DLQ</li>
+            <li>Exactly-once — это про id и транзакции, не про кнопку</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="mnemonic">
+        <h3>Запомнить за 10 секунд</h3>
+        <div class="mnemonic-grid">
+          <div class="mnemonic-item amber"><b>Webhook</b><span>«Позвони мне, когда случится»</span></div>
+          <div class="mnemonic-item cyan"><b>WebSocket</b><span>«Не клади трубку»</span></div>
+          <div class="mnemonic-item violet"><b>Polling</b><span>«Я буду звонить сам»</span></div>
+          <div class="mnemonic-item green"><b>Очередь</b><span>«Не потеряй и повтори»</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-inner">
+    <div class="made">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13H11l-1 9 8.5-11H12l1-9Z"/></svg>
+      Учебный материал · webhook, websocket и интеграции
+    </div>
+    <div>Одна HTML-страница без библиотек. Прогресс — локально или в вашем аккаунте Supabase.</div>
+  </div>
+</footer>
+
+<dialog class="auth-dialog" id="authDialog" aria-labelledby="authTitle">
+  <div class="auth-shell">
+    <button class="auth-close" id="authClose" type="button" aria-label="Закрыть">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <div class="auth-kicker">аккаунт · синхронизация</div>
+    <h2 id="authTitle">Сохранить прогресс</h2>
+    <p class="auth-sub" id="authSub">Войдите или создайте аккаунт — прогресс, ответы и результат квиза откроются на другом устройстве.</p>
+
+    <div class="auth-tabs" id="authTabs" role="tablist" aria-label="Вход или регистрация">
+      <button class="auth-tab active" type="button" data-auth-tab="login" role="tab" aria-selected="true">Вход</button>
+      <button class="auth-tab" type="button" data-auth-tab="register" role="tab" aria-selected="false">Регистрация</button>
+    </div>
+
+    <form class="auth-form" id="authForm" novalidate>
+      <label class="auth-field">Email
+        <input type="email" id="authEmail" autocomplete="email" inputmode="email" placeholder="you@example.com" required>
+      </label>
+      <label class="auth-field">Пароль
+        <input type="password" id="authPassword" autocomplete="current-password" minlength="6" placeholder="Минимум 6 символов" required>
+      </label>
+      <label class="auth-field" id="authConfirmWrap" hidden>Повторите пароль
+        <input type="password" id="authConfirm" autocomplete="new-password" minlength="6" placeholder="Ещё раз">
+      </label>
+      <p class="auth-msg" id="authMsg" role="alert" hidden></p>
+      <button class="btn primary auth-submit" id="authSubmit" type="submit">Войти</button>
+    </form>
+
+    <div class="auth-account" id="authAccount" hidden>
+      <div class="auth-account-card">
+        <div class="auth-account-email" id="authAccountEmail"></div>
+        <div class="auth-sync" id="authSync" data-state="local">
+          <span class="auth-sync-dot" aria-hidden="true"></span>
+          <span id="authSyncText">Локальный режим</span>
+        </div>
+      </div>
+      <div class="auth-actions">
+        <button class="btn ghost small" id="authSyncBtn" type="button">Синхронизировать</button>
+        <button class="btn ghost small" id="authLogoutBtn" type="button">Выйти</button>
+      </div>
+    </div>
+
+    <p class="auth-note" id="authNote">Пароль обрабатывается Supabase Auth и не хранится на сайте. Без входа прогресс остаётся в этом браузере.</p>
+  </div>
+</dialog>
+
+<div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="false"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================
+     CLOUD CONFIG
+     ============================================================ */
+  const SUPABASE_URL = 'https://ewvgoniyfpqvwtdutrwm.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_SydVAvQFiSI6wKeqnasbaQ_2HQah3X1';
+
+  /* ============================================================
+     NAV PROGRESS + REVEAL
+     ============================================================ */
+  const navProgress = document.getElementById('navProgress');
+  function updateProgressBar() {
+    const doc = document.documentElement;
+    const max = doc.scrollHeight - doc.clientHeight;
+    navProgress.style.width = (max > 0 ? (doc.scrollTop / max) * 100 : 0).toFixed(2) + '%';
+  }
+  addEventListener('scroll', updateProgressBar, { passive: true });
+  updateProgressBar();
+
+  const revealTargets = document.querySelectorAll(
+    '.section-head, .card, .callout, .lab, .pipe-lab, .step, .code, .table-wrap, .decision-item, .cheat-card, .mnemonic'
+  );
+  let revealObserver = null;
+  if ('IntersectionObserver' in window) {
+    revealObserver = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('in');
+          revealObserver.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
+
+    revealTargets.forEach((el) => {
+      el.classList.add('will-reveal');
+      revealObserver.observe(el);
+    });
+  }
+
+  /* ============================================================
+     LAB
+     ============================================================ */
+  const ICONS = {
+    browser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8h18"/><circle cx="6.5" cy="6" r=".55" fill="currentColor" stroke="none"/><circle cx="9" cy="6" r=".55" fill="currentColor" stroke="none"/></svg>',
+    server: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="7" rx="2"/><rect x="4" y="14" width="16" height="7" rx="2"/><path d="M8 6.5h.01M8 17.5h.01"/></svg>',
+    shop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+    crm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>'
+  };
+
+  const MODES = {
+    polling: {
+      title: 'Опрос (polling)',
+      accent: '#a78bfa',
+      note: 'Нет постоянного соединения: каждый вопрос — новый HTTP-запрос.',
+      hint: 'Клиент сам опрашивает сервер с интервалом. Чем короче интервал — тем больше запросов.',
+      a: ['browser', 'Клиент', 'браузер / приложение', 'инициатор'],
+      b: ['server', 'Сервер', 'REST API', 'отвечает']
+    },
+    webhook: {
+      title: 'Webhook',
+      accent: '#ffb020',
+      note: 'Соединения нет: источник делает HTTP POST на URL получателя.',
+      hint: 'Один запрос на одно событие. Браузер покупателя в этой схеме не участвует.',
+      a: ['shop', 'Магазин', 'источник событий', 'событие'],
+      b: ['crm', 'CRM', 'получатель webhook', 'URL получателя']
+    },
+    websocket: {
+      title: 'WebSocket',
+      accent: '#22d3ee',
+      note: 'Один TCP-канал: после handshake сообщения идут в обе стороны.',
+      hint: 'Соединение открывается один раз. Новых HTTP-запросов на каждое сообщение нет.',
+      a: ['browser', 'Браузер', 'клиент', 'инициатор'],
+      b: ['server', 'Сервер', 'WS-сервер', 'принимает']
+    }
+  };
+
+  const stage = document.getElementById('stage');
+  const actorA = document.getElementById('actorA');
+  const actorB = document.getElementById('actorB');
+  const wire = document.getElementById('wire');
+  const packets = document.getElementById('packets');
+  const logEl = document.getElementById('log');
+  const stageNote = document.getElementById('stageNote');
+  const labTitle = document.getElementById('labTitle');
+  const labHint = document.getElementById('labHint');
+  const runBtn = document.getElementById('runBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const tabs = [...document.querySelectorAll('.tab')];
+
+  const PLAY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
+  const RUN_LABEL = PLAY_ICON + '<span>Запустить сценарий</span>';
+  const RUNNING_LABEL = '<span class="spinner"></span><span>Выполняется…</span>';
+
+  let currentMode = 'polling';
+  let runId = 0;
+  let logStart = performance.now();
+  let hasRun = false;
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const alive = (id) => id === runId;
+
+  function actorMarkup([icon, name, role, badge]) {
+    return '<span class="badge">' + badge + '</span>' +
+      '<div class="actor-icon">' + ICONS[icon] + '</div>' +
+      '<div class="actor-name">' + name + '</div>' +
+      '<div class="actor-role">' + role + '</div>';
+  }
+
+  function layoutWire() {
+    if (!actorA || !actorB) return;
+    const sr = stage.getBoundingClientRect();
+    const ar = actorA.getBoundingClientRect();
+    const br = actorB.getBoundingClientRect();
+    wire.style.left = (ar.right - sr.left + 12) + 'px';
+    wire.style.right = (sr.right - br.left + 12) + 'px';
+    wire.style.top = (ar.top + ar.height / 2 - sr.top) + 'px';
+  }
+
+  function clearPackets() {
+    packets.innerHTML = '';
+  }
+
+  function clearLog() {
+    logEl.innerHTML = '';
+    logStart = performance.now();
+  }
+
+  function showEmptyLog(text) {
+    logEl.innerHTML = '<div class="log-empty">' + text + '</div>';
+    logStart = performance.now();
+  }
+
+  function say(text, type) {
+    type = type || 'info';
+    const seconds = ((performance.now() - logStart) / 1000).toFixed(1);
+    const icons = { out: '→', in: '←', event: '⚡', ok: '✓', warn: '!', info: '·' };
+    const row = document.createElement('div');
+    row.className = 'log-line ' + type;
+    row.innerHTML =
+      '<span class="log-time">' + seconds + 's</span>' +
+      '<span class="log-ico">' + (icons[type] || '·') + '</span>' +
+      '<span class="log-text">' + text + '</span>';
+    logEl.appendChild(row);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  function flash(el) {
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 800);
+  }
+
+  function sendPacket(dir, label, color, duration) {
+    return new Promise((resolve) => {
+      const from = dir === 'rtl' ? actorB : actorA;
+      const to = dir === 'rtl' ? actorA : actorB;
+      const sr = stage.getBoundingClientRect();
+      const fr = from.getBoundingClientRect();
+      const tr = to.getBoundingClientRect();
+      const ar = actorA.getBoundingClientRect();
+
+      const startX = dir === 'rtl' ? fr.left - sr.left - 6 : fr.right - sr.left + 6;
+      const endX = dir === 'rtl' ? tr.right - sr.left + 6 : tr.left - sr.left - 6;
+      const y = ar.top + ar.height / 2 - sr.top;
+
+      const el = document.createElement('div');
+      el.className = 'packet ' + (color || 'cyan');
+      el.innerHTML = '<span class="pkt-label">' + label + '</span>';
+      el.style.left = startX + 'px';
+      el.style.top = y + 'px';
+      packets.appendChild(el);
+
+      const dx = endX - startX;
+      const anim = el.animate([
+        { transform: 'translate(-50%,-50%) translateX(0) scale(.5)', opacity: 0 },
+        { transform: 'translate(-50%,-50%) translateX(0) scale(1)', opacity: 1, offset: 0.14 },
+        { transform: 'translate(-50%,-50%) translateX(' + dx + 'px) scale(1)', opacity: 1, offset: 0.86 },
+        { transform: 'translate(-50%,-50%) translateX(' + dx + 'px) scale(.5)', opacity: 0 }
+      ], {
+        duration: duration || 650,
+        easing: 'cubic-bezier(.45,0,.25,1)',
+        fill: 'forwards'
+      });
+
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        el.remove();
+        resolve();
+      };
+      anim.onfinish = done;
+      anim.oncancel = done;
+    });
+  }
+
+  function setMode(mode, options) {
+    options = options || {};
+    if (!MODES[mode]) return;
+    currentMode = mode;
+    runId++;
+    clearPackets();
+    showEmptyLog('Нажмите «Запустить сценарий» или переключите вкладку.');
+    wire.classList.remove('live');
+    actorA.classList.remove('flash');
+    actorB.classList.remove('flash');
+
+    const m = MODES[mode];
+    labTitle.textContent = m.title;
+    stageNote.textContent = m.note;
+    labHint.textContent = m.hint;
+    stage.style.setProperty('--lab-accent', m.accent);
+    actorA.innerHTML = actorMarkup(m.a);
+    actorB.innerHTML = actorMarkup(m.b);
+
+    tabs.forEach((tab) => {
+      const on = tab.dataset.mode === mode;
+      tab.classList.toggle('active', on);
+      tab.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    runBtn.disabled = false;
+    runBtn.innerHTML = RUN_LABEL;
+    requestAnimationFrame(layoutWire);
+
+    if (options.autorun) {
+      hasRun = true;
+      setTimeout(() => {
+        if (currentMode === mode) runScenario();
+      }, 240);
+    }
+  }
+
+  /* ---------- scenarios ---------- */
+  async function pollingScenario(id) {
+    say('Клиент опрашивает сервер каждые 2 секунды.', 'info');
+
+    for (let i = 1; i <= 2; i++) {
+      say('Опрос #' + i + ': «Есть новые заказы?»', 'out');
+      await sendPacket('ltr', 'GET /orders', 'violet', 620);
+      if (!alive(id)) return;
+      await sleep(100);
+      if (!alive(id)) return;
+      say('Сервер: 204 No Content — новых событий нет.', 'in');
+      await sendPacket('rtl', '204', 'violet', 560);
+      if (!alive(id)) return;
+      await sleep(320);
+      if (!alive(id)) return;
+    }
+
+    flash(actorB);
+    say('⚡ На сервере появился заказ №42. Клиент пока не знает.', 'event');
+    await sleep(600);
+    if (!alive(id)) return;
+
+    say('Опрос #3: «А теперь?»', 'out');
+    await sendPacket('ltr', 'GET /orders', 'violet', 620);
+    if (!alive(id)) return;
+    await sleep(100);
+    if (!alive(id)) return;
+    say('Сервер: 200 OK — 1 новый заказ.', 'in');
+    await sendPacket('rtl', '200 + заказ', 'green', 620);
+    if (!alive(id)) return;
+    say('Данные получены. Два пустых запроса, задержка — до интервала опроса.', 'ok');
+  }
+
+  async function webhookScenario(id) {
+    flash(actorA);
+    say('⚡ В магазине событие: заказ №42 оплачен.', 'event');
+    await sleep(600);
+    if (!alive(id)) return;
+
+    say('Магазин: POST на URL, который CRM дала заранее.', 'out');
+    await sendPacket('ltr', 'POST /webhooks', 'amber', 900);
+    if (!alive(id)) return;
+
+    flash(actorB);
+    say('CRM: проверяет подпись, сохраняет событие, отвечает 200.', 'in');
+    await sleep(300);
+    if (!alive(id)) return;
+
+    await sendPacket('rtl', '200 OK', 'green', 700);
+    if (!alive(id)) return;
+    say('Доставлено за ~1 секунду. Браузер покупателя не участвовал.', 'ok');
+    await sleep(350);
+    if (!alive(id)) return;
+    say('Если CRM ответит 5xx или не успеет — магазин повторит POST с backoff.', 'warn');
+  }
+
+  async function websocketScenario(id) {
+    say('Браузер: GET /ws с заголовком Upgrade: websocket.', 'out');
+    await sendPacket('ltr', 'HTTP Upgrade', 'cyan', 720);
+    if (!alive(id)) return;
+
+    flash(actorB);
+    say('Сервер: 101 Switching Protocols. HTTP закончился.', 'in');
+    await sendPacket('rtl', '101', 'cyan', 600);
+    if (!alive(id)) return;
+
+    wire.classList.add('live');
+    say('Соединение открыто: один TCP-канал, оба направления.', 'ok');
+    await sleep(400);
+    if (!alive(id)) return;
+
+    say('Браузер → сервер: subscribe prices:BTC.', 'out');
+    await sendPacket('ltr', 'subscribe', 'cyan', 560);
+    if (!alive(id)) return;
+    await sleep(120);
+    if (!alive(id)) return;
+
+    say('Сервер → браузер: price 64 210.', 'in');
+    await sendPacket('rtl', 'price', 'green', 560);
+    if (!alive(id)) return;
+    await sleep(140);
+    if (!alive(id)) return;
+    await sendPacket('rtl', 'price', 'green', 560);
+    if (!alive(id)) return;
+    await sleep(120);
+    if (!alive(id)) return;
+
+    say('Браузер → сервер: ping.', 'out');
+    await sendPacket('ltr', 'ping', 'cyan', 460);
+    if (!alive(id)) return;
+    await sleep(80);
+    if (!alive(id)) return;
+    say('Сервер → браузер: pong · 12 мс.', 'in');
+    await sendPacket('rtl', 'pong', 'green', 460);
+    if (!alive(id)) return;
+    say('Ни одного нового HTTP-запроса. Канал живёт, пока его не закроют.', 'ok');
+  }
+
+  async function runScenario() {
+    const id = ++runId;
+    clearPackets();
+    clearLog();
+    wire.classList.remove('live');
+    actorA.classList.remove('flash');
+    actorB.classList.remove('flash');
+    runBtn.disabled = true;
+    runBtn.innerHTML = RUNNING_LABEL;
+
+    try {
+      if (currentMode === 'polling') await pollingScenario(id);
+      else if (currentMode === 'webhook') await webhookScenario(id);
+      else await websocketScenario(id);
+    } finally {
+      if (alive(id)) {
+        runBtn.disabled = false;
+        runBtn.innerHTML = RUN_LABEL;
+      }
+    }
+  }
+
+  function resetLab() {
+    runId++;
+    clearPackets();
+    wire.classList.remove('live');
+    actorA.classList.remove('flash');
+    actorB.classList.remove('flash');
+    runBtn.disabled = false;
+    runBtn.innerHTML = RUN_LABEL;
+    showEmptyLog('Сброшено. Нажмите «Запустить сценарий», чтобы повторить.');
+  }
+
+  runBtn.addEventListener('click', () => {
+    hasRun = true;
+    runScenario();
+  });
+
+  resetBtn.addEventListener('click', resetLab);
+
+  tabs.forEach((tab) => {
+    tab.addEventListener('click', () => {
+      hasRun = true;
+      setMode(tab.dataset.mode, { autorun: true });
+    });
+  });
+
+  let resizeTimer;
+  addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(layoutWire, 120);
+  });
+
+  setMode('polling');
+  requestAnimationFrame(layoutWire);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutWire);
+
+  const labBox = document.getElementById('labBox');
+  if ('IntersectionObserver' in window && labBox) {
+    const labObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && !hasRun) {
+        hasRun = true;
+        runScenario();
+        labObserver.disconnect();
+      }
+    }, { threshold: 0.22 });
+    labObserver.observe(labBox);
+  }
+
+  /* ============================================================
+     PIPELINE LAB
+     ============================================================ */
+  const PIPE_SCENARIOS = {
+    ok: {
+      hint: 'Очередь хранит событие, пока потребитель не подтвердит обработку.'
+    },
+    ack: {
+      hint: 'Потребитель обработал, но ack потерялся. Брокер доставит снова — спасает идемпотентность.'
+    },
+    fail: {
+      hint: 'После лимита неудачных попыток сообщение уходит в DLQ, чтобы не блокировать очередь.'
+    }
+  };
+
+  const PIPE_RUN_LABEL = PLAY_ICON + '<span>Запустить конвейер</span>';
+  const pipeLab = document.getElementById('pipeLab');
+  const pipeProducer = document.getElementById('pipeProducer');
+  const pipeBroker = document.getElementById('pipeBroker');
+  const pipeConsumer = document.getElementById('pipeConsumer');
+  const pipeLink1 = document.getElementById('pipeLink1');
+  const pipeLink2 = document.getElementById('pipeLink2');
+  const pipeProducerState = document.getElementById('producerState');
+  const pipeBrokerState = document.getElementById('brokerState');
+  const pipeConsumerState = document.getElementById('consumerState');
+  const pipeQueueItems = document.getElementById('queueItems');
+  const pipeLog = document.getElementById('pipeLog');
+  const pipeClock = document.getElementById('pipeClock');
+  const pipeHint = document.getElementById('pipeHint');
+  const pipeRunBtn = document.getElementById('pipeRunBtn');
+  const pipeResetBtn = document.getElementById('pipeResetBtn');
+  const outboxToggle = document.getElementById('outboxToggle');
+  const outboxTag = document.getElementById('outboxTag');
+  const dlqBox = document.getElementById('dlqBox');
+  const dlqCode = document.getElementById('dlqCode');
+  const pipeModes = [...document.querySelectorAll('.pipe-mode')];
+  const pipeStatEls = {
+    published: document.getElementById('statPublished'),
+    delivered: document.getElementById('statDelivered'),
+    retries: document.getElementById('statRetries'),
+    dupes: document.getElementById('statDupes'),
+    dlq: document.getElementById('statDlq')
+  };
+
+  let pipeScenario = 'ok';
+  let pipeRunId = 0;
+  let pipeRunning = false;
+  let pipeHasRun = false;
+  let pipeStart = performance.now();
+  const pipeStats = { published: 0, delivered: 0, retries: 0, dupes: 0, dlq: 0 };
+
+  const pipeAlive = (id) => id === pipeRunId;
+
+  function setPipeNode(node, state) {
+    node.classList.remove('active', 'error', 'done');
+    if (state) node.classList.add(state);
+  }
+
+  function renderPipeStats() {
+    Object.keys(pipeStats).forEach((key) => {
+      pipeStatEls[key].textContent = pipeStats[key];
+    });
+  }
+
+  function renderQueue(count) {
+    pipeQueueItems.innerHTML = count > 0
+      ? '<span class="queue-msg">evt_42' + (count > 1 ? ' ×' + count : '') + '</span>'
+      : '<span class="queue-empty">пусто</span>';
+    pipeBrokerState.textContent = 'в очереди: ' + count;
+  }
+
+  function pipeSay(text, type) {
+    type = type || 'info';
+    const seconds = ((performance.now() - pipeStart) / 1000).toFixed(1);
+    const icons = { out: '→', in: '←', event: '⚡', ok: '✓', warn: '!', info: '·' };
+    const empty = pipeLog.querySelector('.log-empty');
+    if (empty) empty.remove();
+    const row = document.createElement('div');
+    row.className = 'log-line ' + type;
+    row.innerHTML =
+      '<span class="log-time">' + seconds + 's</span>' +
+      '<span class="log-ico">' + (icons[type] || '·') + '</span>' +
+      '<span class="log-text">' + text + '</span>';
+    pipeLog.appendChild(row);
+    pipeLog.scrollTop = pipeLog.scrollHeight;
+    pipeClock.textContent = 't = ' + seconds + 's';
+  }
+
+  function pulsePipeLink(el, ms) {
+    return new Promise((resolve) => {
+      el.classList.add('active');
+      setTimeout(() => {
+        el.classList.remove('active');
+        resolve();
+      }, ms || 700);
+    });
+  }
+
+  function resetPipeVisuals() {
+    pipeRunning = false;
+    pipeStats.published = 0;
+    pipeStats.delivered = 0;
+    pipeStats.retries = 0;
+    pipeStats.dupes = 0;
+    pipeStats.dlq = 0;
+    renderPipeStats();
+    renderQueue(0);
+    setPipeNode(pipeProducer, '');
+    setPipeNode(pipeBroker, '');
+    setPipeNode(pipeConsumer, '');
+    pipeLink1.classList.remove('active');
+    pipeLink2.classList.remove('active');
+    pipeProducerState.textContent = 'idle';
+    pipeConsumerState.textContent = 'idle';
+    outboxTag.hidden = !outboxToggle.checked;
+    dlqBox.hidden = true;
+    pipeLog.innerHTML = '<div class="log-empty">Выберите сценарий и нажмите «Запустить конвейер».</div>';
+    pipeClock.textContent = 't = 0.0s';
+    pipeStart = performance.now();
+    pipeRunBtn.disabled = false;
+    pipeRunBtn.innerHTML = PIPE_RUN_LABEL;
+    outboxToggle.disabled = false;
+  }
+
+  function setPipeScenario(scenario, options) {
+    options = options || {};
+    if (!PIPE_SCENARIOS[scenario]) return;
+    pipeScenario = scenario;
+    pipeRunId++;
+    resetPipeVisuals();
+    pipeHint.textContent = PIPE_SCENARIOS[scenario].hint;
+    pipeModes.forEach((btn) => {
+      const on = btn.dataset.scenario === scenario;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (options.autorun) {
+      pipeHasRun = true;
+      setTimeout(() => {
+        if (pipeScenario === scenario) runPipeScenario();
+      }, 240);
+    }
+  }
+
+  async function pipePublish(id, outbox) {
+    setPipeNode(pipeProducer, 'active');
+    pipeProducerState.textContent = outbox ? 'transaction' : 'publishing';
+    pipeSay('Событие: заказ №42 оплачен.', 'event');
+    await sleep(450);
+    if (!pipeAlive(id)) return false;
+
+    if (outbox) {
+      pipeSay('Магазин: UPDATE заказа + INSERT в outbox — одна транзакция.', 'info');
+      await sleep(650);
+      if (!pipeAlive(id)) return false;
+      pipeSay('Relay: читает outbox и публикует order.paid.', 'out');
+    } else {
+      pipeSay('Магазин: COMMIT заказа, затем отдельный publish в очередь.', 'warn');
+      await sleep(550);
+      if (!pipeAlive(id)) return false;
+    }
+
+    pipeStats.published++;
+    renderPipeStats();
+    await pulsePipeLink(pipeLink1, 700);
+    if (!pipeAlive(id)) return false;
+
+    setPipeNode(pipeProducer, 'done');
+    pipeProducerState.textContent = outbox ? 'outbox ✓' : 'published';
+    setPipeNode(pipeBroker, 'active');
+    renderQueue(1);
+    pipeSay('Брокер: evt_42 сохранено в очереди. Потребитель может быть офлайн.', 'ok');
+    await sleep(450);
+    return pipeAlive(id);
+  }
+
+  async function pipeDeliver(id, attempt) {
+    setPipeNode(pipeBroker, 'active');
+    pipeSay('Брокер: доставляет evt_42 потребителю · попытка ' + attempt + '.', 'out');
+    await pulsePipeLink(pipeLink2, 680);
+    if (!pipeAlive(id)) return false;
+
+    renderQueue(0);
+    setPipeNode(pipeBroker, 'done');
+    setPipeNode(pipeConsumer, 'active');
+    pipeConsumerState.textContent = 'processing';
+    pipeStats.delivered++;
+    renderPipeStats();
+    await sleep(520);
+    return pipeAlive(id);
+  }
+
+  async function pipeOkScenario(id, outbox) {
+    if (!await pipePublish(id, outbox)) return;
+    if (!await pipeDeliver(id, 1)) return;
+
+    pipeSay('CRM: обновляет заказ и фиксирует event.id.', 'in');
+    await sleep(520);
+    if (!pipeAlive(id)) return;
+
+    setPipeNode(pipeConsumer, 'done');
+    pipeConsumerState.textContent = 'acked';
+    pipeSay('CRM: ack → брокеру. Сообщение удалено из очереди.', 'ok');
+    await sleep(380);
+    if (!pipeAlive(id)) return;
+    pipeSay('Готово: 1 публикация, 1 доставка, 0 повторов.', 'ok');
+  }
+
+  async function pipeAckScenario(id, outbox) {
+    if (!await pipePublish(id, outbox)) return;
+    if (!await pipeDeliver(id, 1)) return;
+
+    pipeSay('CRM: заказ обновлён, event.id сохранён в processed_events.', 'in');
+    await sleep(550);
+    if (!pipeAlive(id)) return;
+
+    setPipeNode(pipeConsumer, 'error');
+    pipeConsumerState.textContent = 'ack lost';
+    pipeSay('CRM: ack отправлен… но потерялся по сети.', 'warn');
+    await sleep(650);
+    if (!pipeAlive(id)) return;
+
+    pipeStats.retries++;
+    renderPipeStats();
+    renderQueue(1);
+    setPipeNode(pipeBroker, 'active');
+    pipeSay('Брокер: ack не получен, возвращает evt_42 в очередь.', 'warn');
+    await sleep(650);
+    if (!pipeAlive(id)) return;
+
+    if (!await pipeDeliver(id, 2)) return;
+    pipeStats.dupes++;
+    renderPipeStats();
+    pipeSay('CRM: evt_42 уже в processed_events → пропускает побочный эффект.', 'in');
+    await sleep(520);
+    if (!pipeAlive(id)) return;
+
+    setPipeNode(pipeConsumer, 'done');
+    pipeConsumerState.textContent = 'idempotent ✓';
+    pipeSay('CRM: ack → брокеру. Дубль доставлен, но применён один раз.', 'ok');
+    await sleep(350);
+    if (!pipeAlive(id)) return;
+    pipeSay('Итог: 2 доставки, 1 эффект. Идемпотентность спасает от дубля.', 'ok');
+  }
+
+  async function pipeFailScenario(id, outbox) {
+    if (!await pipePublish(id, outbox)) return;
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      if (!await pipeDeliver(id, attempt)) return;
+
+      setPipeNode(pipeConsumer, 'error');
+      pipeConsumerState.textContent = 'error';
+      pipeSay('CRM: ошибка обработки на попытке ' + attempt + '. ack не отправлен.', 'warn');
+      await sleep(550);
+      if (!pipeAlive(id)) return;
+
+      if (attempt < 3) {
+        pipeStats.retries++;
+        renderPipeStats();
+        renderQueue(1);
+        setPipeNode(pipeBroker, 'active');
+        pipeSay('Брокер: возвращает сообщение в очередь. Backoff ' + (attempt === 1 ? '2s' : '4s') + '.', 'info');
+        await sleep(750);
+        if (!pipeAlive(id)) return;
+      }
+    }
+
+    pipeStats.dlq++;
+    renderPipeStats();
+    renderQueue(0);
+    setPipeNode(pipeBroker, 'done');
+    pipeConsumerState.textContent = 'failed';
+    dlqBox.hidden = false;
+    dlqCode.textContent = 'evt_42';
+    pipeSay('Лимит попыток исчерпан. evt_42 → DLQ.', 'warn');
+    await sleep(450);
+    if (!pipeAlive(id)) return;
+    pipeSay('Очередь свободна. Сообщение ждёт разбора, а не блокирует другие.', 'ok');
+  }
+
+  async function runPipeScenario() {
+    resetPipeVisuals();
+    const id = ++pipeRunId;
+    pipeRunning = true;
+    pipeRunBtn.disabled = true;
+    pipeRunBtn.innerHTML = RUNNING_LABEL;
+    outboxToggle.disabled = true;
+    const outbox = outboxToggle.checked;
+
+    try {
+      if (pipeScenario === 'ok') await pipeOkScenario(id, outbox);
+      else if (pipeScenario === 'ack') await pipeAckScenario(id, outbox);
+      else await pipeFailScenario(id, outbox);
+    } finally {
+      if (pipeAlive(id)) {
+        pipeRunning = false;
+        pipeRunBtn.disabled = false;
+        pipeRunBtn.innerHTML = PIPE_RUN_LABEL;
+        outboxToggle.disabled = false;
+      }
+    }
+  }
+
+  pipeRunBtn.addEventListener('click', () => {
+    pipeHasRun = true;
+    runPipeScenario();
+  });
+
+  pipeResetBtn.addEventListener('click', () => {
+    pipeRunId++;
+    resetPipeVisuals();
+    pipeHint.textContent = PIPE_SCENARIOS[pipeScenario].hint;
+  });
+
+  pipeModes.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setPipeScenario(btn.dataset.scenario, { autorun: true });
+    });
+  });
+
+  outboxToggle.addEventListener('change', () => {
+    outboxTag.hidden = !outboxToggle.checked;
+    if (!pipeRunning) {
+      pipeHint.textContent = outboxToggle.checked
+        ? 'Outbox включён: событие сохраняется в одной транзакции с данными.'
+        : PIPE_SCENARIOS[pipeScenario].hint;
+    }
+  });
+
+  setPipeScenario('ok');
+
+  if ('IntersectionObserver' in window && pipeLab) {
+    const pipeObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting) && !pipeHasRun) {
+        pipeHasRun = true;
+        runPipeScenario();
+        pipeObserver.disconnect();
+      }
+    }, { threshold: 0.18 });
+    pipeObserver.observe(pipeLab);
+  }
+
+  /* ============================================================
+     QUIZ
+     ============================================================ */
+  const QUESTIONS = [
+    {
+      q: 'Кто инициирует webhook-запрос?',
+      options: [
+        'Браузер пользователя',
+        'Сервис, в котором произошло событие',
+        'Получатель webhook',
+        'База данных получателя'
+      ],
+      correct: 1,
+      why: 'Webhook — это исходящий HTTP-запрос от источника событий к заранее указанному URL получателя. Браузер в этой схеме не участвует.'
+    },
+    {
+      q: 'Что нужно получателю, чтобы принимать webhook?',
+      options: [
+        'Открытый WebSocket-порт',
+        'Публичный HTTPS URL и обработчик POST',
+        'Только адрес электронной почты',
+        'Постоянное соединение с браузером'
+      ],
+      correct: 1,
+      why: 'Источник должен иметь возможность достучаться до получателя по сети. Обычно это публичный HTTPS-эндпоинт, который принимает POST и отвечает 2xx.'
+    },
+    {
+      q: 'Сервер ответил «101 Switching Protocols». Что произошло?',
+      options: [
+        'Ошибка авторизации',
+        'WebSocket-соединение установлено',
+        'Webhook успешно доставлен',
+        'Сервер просит повторить запрос'
+      ],
+      correct: 1,
+      why: '101 — код переключения протоколов. После него по тому же TCP-соединению начинают идти WebSocket-фреймы. Это уже не HTTP.'
+    },
+    {
+      q: 'Webhook пришёл дважды с одним и тем же event.id. Что делать?',
+      options: [
+        'Игнорировать все повторные события навсегда',
+        'Обработать ещё раз — так и должно быть',
+        'Проверить id и обработать идемпотентно',
+        'Вернуть 500, чтобы источник перестал повторять'
+      ],
+      correct: 2,
+      why: 'Доставка обычно at-least-once: повторы — норма. Сохраняйте event.id и делайте обработку идемпотентной, чтобы повтор не создавал дубль.'
+    },
+    {
+      q: 'Соединение WebSocket оборвалось. Какая стратегия лучше?',
+      options: [
+        'Переподключаться в цикле без задержки',
+        'Переподключаться с exponential backoff и jitter',
+        'Ждать, пока сервер сам инициирует соединение',
+        'Навсегда перейти на polling'
+      ],
+      correct: 1,
+      why: 'Backoff с jitter не устраивает шторм переподключений после падения сервера. Плюс heartbeat, чтобы замечать «мёртвые» соединения.'
+    },
+    {
+      q: 'Когда webhook подходит лучше WebSocket?',
+      options: [
+        'Чат в браузере',
+        'Онлайн-игра с быстрым обменом',
+        'Уведомление CRM об оплате заказа',
+        'Совместное редактирование документа'
+      ],
+      correct: 2,
+      why: 'Webhook — для интеграции сервисов и событий, когда держать соединение не нужно. Всё, что требует интерактивности в браузере, ближе к WebSocket.'
+    },
+    {
+      q: 'Потребитель обработал сообщение, но ack потерялся. Что произойдёт при at-least-once?',
+      options: [
+        'Сообщение исчезнет из очереди навсегда',
+        'Брокер доставит его повторно',
+        'Продюсер получит 101 Switching Protocols',
+        'Очередь автоматически создаст DLQ'
+      ],
+      correct: 1,
+      why: 'At-least-once означает «как минимум один раз». Если подтверждение не дошло, брокер считает сообщение необработанным и доставляет снова. Поэтому обработка должна быть идемпотентной.'
+    },
+    {
+      q: 'Зачем сообщению нужен DLQ?',
+      options: [
+        'Чтобы ускорить публикацию',
+        'Чтобы хранить сообщения, которые не удалось обработать после лимита попыток',
+        'Чтобы заменить retry и ack',
+        'Чтобы шифровать payload'
+      ],
+      correct: 1,
+      why: 'DLQ (dead letter queue) — карантин для «ядовитых» сообщений. Они не блокируют очередь, а ждут разбора, исправления и повторного запуска.'
+    },
+    {
+      q: 'Что даёт transactional outbox?',
+      options: [
+        'Гарантирует глобальный порядок всех событий',
+        'Сохраняет изменение данных и событие в одной транзакции, а публикует отдельно',
+        'Убирает необходимость в очереди',
+        'Делает доставку ровно один раз без идемпотентности'
+      ],
+      correct: 1,
+      why: 'Outbox решает dual-write: сначала в одной транзакции пишем заказ и событие в outbox, затем отдельный relay публикует его в брокер. Если публикация упадёт, событие останется в БД.'
+    },
+    {
+      q: 'Что обычно верно про порядок сообщений в очереди?',
+      options: [
+        'Все сообщения всегда идут строго по порядку',
+        'Порядок гарантирован только в пределах ключа или партиции',
+        'Порядок не нужен ни в одной интеграции',
+        'Порядок обеспечивает HTTP-код 204'
+      ],
+      correct: 1,
+      why: 'Глобальный порядок в распределённой очереди дорог и часто не нужен. Если он важен, выбирают ключ (например, order_id) и следят, чтобы события одного ключа шли в одну партицию.'
+    }
+  ];
+
+  /* ============================================================
+     PROGRESS STORAGE
+     ============================================================ */
+  const PROGRESS_KEY = 'whvirt.progress.v1';
+  const SESSION_KEY = 'whvirt.session.v1';
+  const CLOUD_TABLE = 'lesson_progress';
+
+  function blankProgress() {
+    return {
+      version: 1,
+      ownerId: null,
+      quiz: { answers: {}, best: 0, clearedAt: 0 },
+      visited: {},
+      lastSection: null,
+      updatedAt: null
+    };
+  }
+
+  function validAnswer(qi, oi) {
+    return Number.isInteger(qi) && qi >= 0 && qi < QUESTIONS.length &&
+      Number.isInteger(oi) && oi >= 0 && oi < QUESTIONS[qi].options.length;
+  }
+
+  function normalizeProgress(raw) {
+    const p = blankProgress();
+    if (!raw || typeof raw !== 'object') return p;
+
+    p.ownerId = typeof raw.ownerId === 'string' ? raw.ownerId : null;
+    p.lastSection = typeof raw.lastSection === 'string' ? raw.lastSection : null;
+    p.updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : null;
+
+    if (raw.visited && typeof raw.visited === 'object') {
+      Object.keys(raw.visited).forEach((id) => {
+        if (raw.visited[id]) p.visited[id] = true;
+      });
+    }
+
+    const q = raw.quiz && typeof raw.quiz === 'object' ? raw.quiz : {};
+    p.quiz.best = Number.isFinite(q.best) ? Math.max(0, Math.min(QUESTIONS.length, q.best)) : 0;
+    p.quiz.clearedAt = Number.isFinite(q.clearedAt) ? q.clearedAt : 0;
+
+    if (q.answers && typeof q.answers === 'object') {
+      Object.keys(q.answers).forEach((key) => {
+        const qi = Number(key);
+        const value = q.answers[key];
+        const oi = typeof value === 'number' ? value : value && Number(value.o);
+        const at = value && typeof value === 'object' && Number.isFinite(value.at) ? value.at : 0;
+        if (validAnswer(qi, oi)) p.quiz.answers[String(qi)] = { o: oi, at };
+      });
+    }
+
+    return p;
+  }
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(PROGRESS_KEY);
+      return normalizeProgress(raw ? JSON.parse(raw) : null);
+    } catch (e) {
+      return blankProgress();
+    }
+  }
+
+  let progress = loadProgress();
+
+  function quizEntries(p) {
+    return Object.keys(p.quiz.answers)
+      .map((key) => ({
+        q: Number(key),
+        o: p.quiz.answers[key].o,
+        at: p.quiz.answers[key].at || 0
+      }))
+      .filter((x) => validAnswer(x.q, x.o));
+  }
+
+  function scoreFromAnswers(answers) {
+    return Object.keys(answers).filter((key) => {
+      const entry = answers[key];
+      return entry && validAnswer(Number(key), entry.o) && QUESTIONS[Number(key)].correct === entry.o;
+    }).length;
+  }
+
+  function writeLocalProgress() {
+    try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch (e) {}
+    updateProgressUI();
+  }
+
+  function persistProgress() {
+    progress.updatedAt = new Date().toISOString();
+    writeLocalProgress();
+    scheduleCloudSync();
+  }
+
+  /* ============================================================
+     CLOUD SESSION
+     ============================================================ */
+  function loadSession() {
+    try {
+      const raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      const s = JSON.parse(raw);
+      if (!s || !s.access_token || !s.refresh_token || !s.user || !s.user.id) return null;
+      return s;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  let cloudSession = loadSession();
+  let cloudState = 'local';
+  let cloudError = '';
+  let cloudSyncTimer = null;
+  let cloudInFlight = null;
+  let cloudPending = false;
+  let refreshPromise = null;
+  let cloudMode = 'table';
+  let authMode = 'login';
+
+  function storeSession(session) {
+    cloudSession = session;
+    try {
+      if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch (e) {}
+  }
+
+  function sessionFromAuth(data) {
+    if (!data) return null;
+    const payload = data.session || data;
+    if (!payload.access_token || !payload.refresh_token || !payload.user) return null;
+    return {
+      access_token: payload.access_token,
+      refresh_token: payload.refresh_token,
+      expires_at: Date.now() + (Number(payload.expires_in) || 3600) * 1000,
+      user: {
+        id: payload.user.id,
+        email: payload.user.email || ''
+      }
+    };
+  }
+
+  class CloudError extends Error {
+    constructor(message, status, code) {
+      super(message);
+      this.name = 'CloudError';
+      this.status = status;
+      this.code = code;
+    }
+  }
+
+  function cloudErrorMessage(status, data) {
+    const code = data && (data.error_code || data.code || data.error);
+    const msg = (data && (data.msg || data.message || data.error_description)) || '';
+
+    if (status === 0) return 'Нет связи с Supabase. Проверьте интернет.';
+    if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg)) return 'Неверный email или пароль.';
+    if (code === 'user_already_exists' || /already registered/i.test(msg)) return 'Пользователь с таким email уже зарегистрирован.';
+    if (/password should be at least/i.test(msg)) return 'Пароль должен быть не короче 6 символов.';
+    if (/unable to validate email/i.test(msg)) return 'Проверьте формат email.';
+    if (code === 'email_not_confirmed') return 'Сначала подтвердите email по письму.';
+    if (status === 429) return 'Слишком много попыток. Подождите минуту.';
+    if (code === 'PGRST205' || /could not find the table|schema cache/i.test(msg)) return 'Таблица прогресса ещё не создана.';
+    if (status === 401) return 'Сессия истекла. Войдите снова.';
+    return msg || ('Ошибка Supabase (' + status + ').');
+  }
+
+  async function cloudRequest(path, options) {
+    options = options || {};
+    const headers = Object.assign({
+      apikey: SUPABASE_KEY,
+      'Content-Type': 'application/json'
+    }, options.headers || {});
+    if (options.token) headers.Authorization = 'Bearer ' + options.token;
+
+    let response;
+    try {
+      response = await fetch(SUPABASE_URL + path, {
+        method: options.method || 'GET',
+        headers,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        keepalive: !!options.keepalive
+      });
+    } catch (e) {
+      throw new CloudError('Нет связи с Supabase. Проверьте интернет.', 0, 'network');
+    }
+
+    const text = await response.text();
+    let data = null;
+    if (text) {
+      try { data = JSON.parse(text); } catch (e) { data = { message: text.slice(0, 200) }; }
+    }
+
+    if (!response.ok) {
+      throw new CloudError(
+        cloudErrorMessage(response.status, data),
+        response.status,
+        data && (data.code || data.error_code || data.error)
+      );
+    }
+    return data;
+  }
+
+  async function ensureAccessToken() {
+    if (!cloudSession) throw new CloudError('Войдите в аккаунт.', 401, 'no_session');
+    if (cloudSession.expires_at && cloudSession.expires_at - 60000 > Date.now()) {
+      return cloudSession.access_token;
+    }
+    if (!refreshPromise) {
+      refreshPromise = (async () => {
+        try {
+          const data = await cloudRequest('/auth/v1/token?grant_type=refresh_token', {
+            method: 'POST',
+            body: { refresh_token: cloudSession.refresh_token }
+          });
+          const next = sessionFromAuth(data);
+          if (!next) throw new CloudError('Не удалось продлить сессию.', 401, 'refresh_failed');
+          storeSession(next);
+          return next.access_token;
+        } catch (e) {
+          if (e.status === 400 || e.status === 401) {
+            storeSession(null);
+            throw new CloudError('Сессия истекла. Войдите снова.', 401, 'session_expired');
+          }
+          throw e;
+        }
+      })().finally(() => { refreshPromise = null; });
+    }
+    return refreshPromise;
+  }
+
+  function cloudPayload(p) {
+    return {
+      version: 1,
+      quiz: {
+        answers: p.quiz.answers,
+        best: p.quiz.best,
+        clearedAt: p.quiz.clearedAt
+      },
+      visited: p.visited,
+      lastSection: p.lastSection,
+      updatedAt: p.updatedAt
+    };
+  }
+
+  function mergeProgress(local, remote) {
+    if (!remote) return local;
+
+    const clearedAt = Math.max(local.quiz.clearedAt || 0, remote.quiz.clearedAt || 0);
+    const answers = {};
+    const keys = new Set(Object.keys(local.quiz.answers).concat(Object.keys(remote.quiz.answers)));
+
+    keys.forEach((key) => {
+      const candidates = [local.quiz.answers[key], remote.quiz.answers[key]]
+        .filter((entry) => entry && (entry.at || 0) >= clearedAt)
+        .sort((a, b) => (b.at || 0) - (a.at || 0));
+      if (candidates.length) answers[key] = { o: candidates[0].o, at: candidates[0].at || 0 };
+    });
+
+    const remoteIsNewer = (remote.updatedAt || '') > (local.updatedAt || '');
+    const visited = Object.assign({}, remote.visited, local.visited);
+
+    return {
+      version: 1,
+      ownerId: local.ownerId,
+      quiz: {
+        answers,
+        best: Math.max(local.quiz.best || 0, remote.quiz.best || 0),
+        clearedAt
+      },
+      visited,
+      lastSection: remoteIsNewer ? (remote.lastSection || local.lastSection) : (local.lastSection || remote.lastSection),
+      updatedAt: remoteIsNewer ? remote.updatedAt : local.updatedAt
+    };
+  }
+
+  async function fetchMetadataProgress(token) {
+    const me = await cloudRequest('/auth/v1/user', { token });
+    const meta = me && me.user_metadata;
+    const data = meta && meta.whvirt_progress;
+    if (!data) return null;
+    return { data, updated_at: data.updatedAt || null };
+  }
+
+  async function fetchCloudProgress(token) {
+    if (cloudMode === 'metadata') return fetchMetadataProgress(token);
+    try {
+      const rows = await cloudRequest(
+        '/rest/v1/' + CLOUD_TABLE + '?select=data,updated_at&limit=1&user_id=eq.' + encodeURIComponent(cloudSession.user.id),
+        { token }
+      );
+      if (Array.isArray(rows) && rows[0]) return rows[0];
+      return await fetchMetadataProgress(token);
+    } catch (e) {
+      if (e.status === 404) {
+        cloudMode = 'metadata';
+        return await fetchMetadataProgress(token);
+      }
+      throw e;
+    }
+  }
+
+  async function saveMetadataProgress(token, data) {
+    const me = await cloudRequest('/auth/v1/user', { token });
+    const meta = Object.assign({}, (me && me.user_metadata) || {});
+    meta.whvirt_progress = data;
+    await cloudRequest('/auth/v1/user', { method: 'PUT', token, body: { data: meta } });
+  }
+
+  async function saveCloudProgress(token, p) {
+    if (cloudMode !== 'metadata') {
+      try {
+        await cloudRequest('/rest/v1/' + CLOUD_TABLE + '?on_conflict=user_id', {
+          method: 'POST',
+          token,
+          headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: {
+            user_id: cloudSession.user.id,
+            data: cloudPayload(p),
+            updated_at: new Date().toISOString()
+          }
+        });
+        return;
+      } catch (e) {
+        if (e.status !== 404) throw e;
+        cloudMode = 'metadata';
+      }
+    }
+    await saveMetadataProgress(token, cloudPayload(p));
+  }
+
+  function scheduleCloudSync(delay) {
+    if (!cloudSession) return;
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(() => {
+      cloudSyncTimer = null;
+      syncCloud();
+    }, delay === undefined ? 1400 : delay);
+  }
+
+  async function syncCloud(options) {
+    options = options || {};
+    if (!cloudSession) return null;
+    if (options.manual) cloudMode = 'table';
+    if (cloudInFlight) {
+      cloudPending = true;
+      return cloudInFlight;
+    }
+
+    setCloudState('syncing');
+    cloudInFlight = (async () => {
+      try {
+        const beforeAnswers = JSON.stringify(progress.quiz.answers);
+        const token = await ensureAccessToken();
+        const remoteRow = await fetchCloudProgress(token);
+        const remote = remoteRow ? normalizeProgress(remoteRow.data) : null;
+        const merged = mergeProgress(progress, remote);
+        merged.ownerId = cloudSession.user.id;
+        const answersChanged = JSON.stringify(merged.quiz.answers) !== beforeAnswers;
+
+        progress = merged;
+        progress.updatedAt = new Date().toISOString();
+        writeLocalProgress();
+        if (answersChanged) renderQuiz();
+
+        await saveCloudProgress(token, progress);
+        setCloudState('synced');
+        if (options.manual) showToast('Прогресс синхронизирован.', 'ok');
+      } catch (e) {
+        if (e.code === 'session_expired') {
+          storeSession(null);
+          setCloudState('local');
+          if (options.manual) showToast('Сессия истекла. Войдите снова.', 'info');
+        } else {
+          setCloudState('error', e.message);
+          if (options.manual) showToast(e.message, 'err');
+          else console.warn('[cloud]', e);
+        }
+      } finally {
+        cloudInFlight = null;
+        if (cloudPending) {
+          cloudPending = false;
+          scheduleCloudSync(300);
+        }
+      }
+    })();
+
+    return cloudInFlight;
+  }
+
+  async function onSignedIn() {
+    const id = cloudSession.user.id;
+    if (progress.ownerId && progress.ownerId !== id) {
+      progress = blankProgress();
+      showToast('Прогресс другого аккаунта не переносится.', 'info');
+    }
+    progress.ownerId = id;
+    writeLocalProgress();
+    renderAuth();
+    await syncCloud({ initial: true });
+    renderAuth();
+  }
+
+  async function signIn(email, password) {
+    const data = await cloudRequest('/auth/v1/token?grant_type=password', {
+      method: 'POST',
+      body: { email, password }
+    });
+    const session = sessionFromAuth(data);
+    if (!session) throw new CloudError('Не удалось войти. Попробуйте ещё раз.', 401, 'no_session');
+    storeSession(session);
+    await onSignedIn();
+  }
+
+  async function signUp(email, password) {
+    const data = await cloudRequest('/auth/v1/signup', {
+      method: 'POST',
+      body: { email, password }
+    });
+    const session = sessionFromAuth(data);
+    if (!session) {
+      if (data && (data.user || data.id)) {
+        throw new CloudError('Аккаунт создан. Подтвердите email по письму и войдите.', 200, 'confirm_email');
+      }
+      throw new CloudError('Не удалось создать аккаунт.', 400, 'signup_failed');
+    }
+    storeSession(session);
+    await onSignedIn();
+  }
+
+  function clearSession() {
+    storeSession(null);
+    setCloudState('local');
+  }
+
+  async function initCloud() {
+    renderAuth();
+    updateProgressUI();
+    if (!cloudSession) {
+      setCloudState('local');
+      return;
+    }
+    if (progress.ownerId && progress.ownerId !== cloudSession.user.id) {
+      progress = blankProgress();
+    }
+    progress.ownerId = cloudSession.user.id;
+    writeLocalProgress();
+    setCloudState('syncing');
+    await syncCloud({ initial: true });
+  }
+
+  /* ============================================================
+     CLOUD UI
+     ============================================================ */
+  const accountBtn = document.getElementById('accountBtn');
+  const accountLabel = document.getElementById('accountLabel');
+  const authDialog = document.getElementById('authDialog');
+  const authClose = document.getElementById('authClose');
+  const authTabsWrap = document.getElementById('authTabs');
+  const authTabs = [...document.querySelectorAll('.auth-tab')];
+  const authForm = document.getElementById('authForm');
+  const authEmail = document.getElementById('authEmail');
+  const authPassword = document.getElementById('authPassword');
+  const authConfirm = document.getElementById('authConfirm');
+  const authConfirmWrap = document.getElementById('authConfirmWrap');
+  const authMsg = document.getElementById('authMsg');
+  const authSubmit = document.getElementById('authSubmit');
+  const authTitle = document.getElementById('authTitle');
+  const authSub = document.getElementById('authSub');
+  const authAccount = document.getElementById('authAccount');
+  const authAccountEmail = document.getElementById('authAccountEmail');
+  const authSync = document.getElementById('authSync');
+  const authSyncText = document.getElementById('authSyncText');
+  const authNote = document.getElementById('authNote');
+  const authSyncBtn = document.getElementById('authSyncBtn');
+  const authLogoutBtn = document.getElementById('authLogoutBtn');
+  const quizBestEl = document.getElementById('quizBest');
+  const quizBestLabel = document.getElementById('quizBestLabel');
+  const quizBestScoreEl = document.getElementById('quizBestScore');
+  const quizBestNoteEl = document.getElementById('quizBestNote');
+  const toastStack = document.getElementById('toastStack');
+
+  function showToast(text, type) {
+    if (!toastStack) return;
+    const el = document.createElement('div');
+    el.className = 'toast ' + (type || 'info');
+    const icon = document.createElement('span');
+    icon.className = 'toast-ico';
+    icon.textContent = type === 'err' ? '!' : (type === 'ok' ? '✓' : '·');
+    const message = document.createElement('span');
+    message.textContent = text;
+    el.appendChild(icon);
+    el.appendChild(message);
+    toastStack.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(6px)';
+      setTimeout(() => el.remove(), 200);
+    }, 3600);
+  }
+
+  function shortEmail(email) {
+    if (!email) return 'Аккаунт';
+    const name = email.split('@')[0];
+    return name.length > 12 ? name.slice(0, 12) + '…' : name;
+  }
+
+  function syncLabel() {
+    if (cloudState === 'syncing') return 'Сохранение…';
+    if (cloudState === 'synced') return 'Синхронизировано';
+    if (cloudState === 'error') return cloudError || 'Ошибка синхронизации';
+    return cloudSession ? 'Ожидает синхронизации' : 'Локальный режим';
+  }
+
+  function setCloudState(state, message) {
+    cloudState = state;
+    cloudError = message || '';
+    if (accountBtn) accountBtn.dataset.state = state;
+    if (accountBtn) accountBtn.title = cloudSession ? syncLabel() : 'Войти в аккаунт';
+    if (authSync) {
+      authSync.dataset.state = state;
+      authSyncText.textContent = syncLabel();
+    }
+    renderAuth();
+    updateProgressUI();
+  }
+
+  function updateProgressUI() {
+    const best = progress.quiz.best || 0;
+    const answered = Object.keys(progress.quiz.answers).length;
+    const correct = scoreFromAnswers(progress.quiz.answers);
+
+    if (quizBestEl) {
+      const show = best > 0 || answered > 0;
+      quizBestEl.hidden = !show;
+      if (show) {
+        quizBestLabel.textContent = best > 0 ? 'Лучший результат' : 'Верных ответов';
+        quizBestScoreEl.textContent = (best > 0 ? best : correct) + ' / ' + QUESTIONS.length;
+        quizBestNoteEl.textContent = cloudSession ? 'сохраняется в аккаунте' : 'сохраняется в браузере';
+      }
+    }
+    document.querySelectorAll('.nav-links a[href^="#"]').forEach((link) => {
+      const id = link.getAttribute('href').slice(1);
+      link.classList.toggle('visited', !!progress.visited[id]);
+    });
+  }
+
+  function renderAuth() {
+    const signedIn = !!cloudSession;
+    if (accountLabel) accountLabel.textContent = signedIn ? shortEmail(cloudSession.user.email) : 'Войти';
+    if (accountBtn) accountBtn.setAttribute('aria-label', signedIn ? 'Аккаунт: ' + cloudSession.user.email : 'Войти в аккаунт');
+
+    if (!authDialog) return;
+    if (authTabsWrap) authTabsWrap.hidden = signedIn;
+    authTabs.forEach((tab) => { tab.hidden = signedIn; });
+    authForm.hidden = signedIn;
+    authNote.hidden = signedIn;
+    authAccount.hidden = !signedIn;
+    authTitle.textContent = signedIn ? 'Аккаунт' : (authMode === 'register' ? 'Создать аккаунт' : 'Войти в аккаунт');
+    authSub.textContent = signedIn
+      ? 'Прогресс сохраняется в облаке и открывается на всех устройствах.'
+      : 'Войдите или создайте аккаунт — прогресс, ответы и результат квиза откроются на другом устройстве.';
+
+    if (signedIn) {
+      authAccountEmail.textContent = cloudSession.user.email || 'Аккаунт';
+      authSync.dataset.state = cloudState;
+      authSyncText.textContent = syncLabel();
+    } else {
+      authSubmit.textContent = authMode === 'register' ? 'Создать аккаунт' : 'Войти';
+    }
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    authTabs.forEach((tab) => {
+      const active = tab.dataset.authTab === mode;
+      tab.classList.toggle('active', active);
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    authConfirmWrap.hidden = mode !== 'register';
+    authPassword.setAttribute('autocomplete', mode === 'register' ? 'new-password' : 'current-password');
+    authSubmit.textContent = mode === 'register' ? 'Создать аккаунт' : 'Войти';
+    authTitle.textContent = mode === 'register' ? 'Создать аккаунт' : 'Войти в аккаунт';
+    authMsg.hidden = true;
+  }
+
+  function showAuthMsg(text, type) {
+    authMsg.hidden = false;
+    authMsg.className = 'auth-msg ' + (type || 'err');
+    authMsg.textContent = text;
+  }
+
+  function setAuthBusy(busy) {
+    [authEmail, authPassword, authConfirm, authSubmit].concat(authTabs).forEach((el) => {
+      if (el) el.disabled = busy;
+    });
+    authSubmit.textContent = busy
+      ? 'Подождите…'
+      : (authMode === 'register' ? 'Создать аккаунт' : 'Войти');
+  }
+
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
+    const email = authEmail.value.trim().toLowerCase();
+    const password = authPassword.value;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showAuthMsg('Проверьте формат email.');
+      return;
+    }
+    if (password.length < 6) {
+      showAuthMsg('Пароль должен быть не короче 6 символов.');
+      return;
+    }
+    if (authMode === 'register' && password !== authConfirm.value) {
+      showAuthMsg('Пароли не совпадают.');
+      return;
+    }
+
+    setAuthBusy(true);
+    try {
+      if (authMode === 'register') await signUp(email, password);
+      else await signIn(email, password);
+
+      authPassword.value = '';
+      authConfirm.value = '';
+      authDialog.close();
+      const synced = cloudState === 'synced';
+      showToast(
+        synced
+          ? (authMode === 'register' ? 'Аккаунт создан. Прогресс синхронизирован.' : 'Вы вошли. Прогресс синхронизирован.')
+          : 'Вы вошли. Прогресс сохранён локально и отправится в облако позже.',
+        synced ? 'ok' : 'info'
+      );
+    } catch (err) {
+      const isInfo = err.code === 'confirm_email';
+      showAuthMsg(err.message || 'Не удалось выполнить вход.', isInfo ? 'ok' : 'err');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleLogout() {
+    const token = cloudSession && cloudSession.access_token;
+    try {
+      if (token) await cloudRequest('/auth/v1/logout', { method: 'POST', token, body: {} });
+    } catch (e) {}
+    clearSession();
+    if (authDialog && authDialog.open) authDialog.close();
+    showToast('Вы вышли. Прогресс остался в браузере.', 'info');
+  }
+
+  if (accountBtn) {
+    accountBtn.addEventListener('click', () => {
+      renderAuth();
+      if (typeof authDialog.showModal === 'function') authDialog.showModal();
+      else authDialog.setAttribute('open', '');
+      if (!cloudSession) setTimeout(() => authEmail.focus(), 60);
+    });
+  }
+  if (authClose) authClose.addEventListener('click', () => authDialog.close());
+  if (authDialog) {
+    authDialog.addEventListener('click', (event) => {
+      if (event.target === authDialog) authDialog.close();
+    });
+    authDialog.addEventListener('close', () => {
+      authMsg.hidden = true;
+      if (!cloudSession) setAuthMode('login');
+    });
+  }
+  authTabs.forEach((tab) => {
+    tab.addEventListener('click', () => setAuthMode(tab.dataset.authTab));
+  });
+  if (authForm) authForm.addEventListener('submit', handleAuthSubmit);
+  if (authSyncBtn) authSyncBtn.addEventListener('click', () => syncCloud({ manual: true }));
+  if (authLogoutBtn) authLogoutBtn.addEventListener('click', handleLogout);
+
+  /* ============================================================
+     SECTION VISITS
+     ============================================================ */
+  const sectionIds = [...document.querySelectorAll('main > section[id]')].map((section) => section.id);
+  if ('IntersectionObserver' in window && sectionIds.length) {
+    const sectionObserver = new IntersectionObserver((entries) => {
+      let changed = false;
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        const id = entry.target.id;
+        if (!progress.visited[id]) {
+          progress.visited[id] = true;
+          changed = true;
+        }
+        if (progress.lastSection !== id) {
+          progress.lastSection = id;
+          changed = true;
+        }
+      });
+      if (changed) persistProgress();
+    }, { rootMargin: '-15% 0px -55% 0px', threshold: 0 });
+    sectionIds.forEach((id) => {
+      const section = document.getElementById(id);
+      if (section) sectionObserver.observe(section);
+    });
+  }
+
+  addEventListener('online', () => {
+    if (cloudSession) syncCloud();
+  });
+
+  addEventListener('pagehide', () => {
+    if (!cloudSession) return;
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = null;
+    syncCloud();
+  });
+
+  const quizEl = document.getElementById('quizList');
+  const quizResult = document.getElementById('quizResult');
+  const quizScoreEl = document.getElementById('quizScore');
+  const quizVerdict = document.getElementById('quizVerdict');
+  const quizProgress = document.getElementById('quizProgress');
+  const quizBar = document.getElementById('quizBar');
+  const quizRestart = document.getElementById('quizRestart');
+
+  let quizAnswered = 0;
+  let quizScore = 0;
+
+  function updateQuizProgress() {
+    quizProgress.textContent = quizAnswered + ' / ' + QUESTIONS.length;
+    quizBar.style.width = (quizAnswered / QUESTIONS.length) * 100 + '%';
+  }
+
+  function recomputeQuiz() {
+    const entries = quizEntries(progress);
+    quizAnswered = entries.length;
+    quizScore = entries.filter((entry) => entry.o === QUESTIONS[entry.q].correct).length;
+  }
+
+  function markAnswer(qi, oi) {
+    const item = QUESTIONS[qi];
+    const card = quizEl.querySelector('.quiz-card[data-q="' + qi + '"]');
+    if (!item || !card) return;
+
+    [...card.querySelectorAll('.option')].forEach((button) => {
+      const optionIndex = Number(button.dataset.o);
+      button.disabled = true;
+      if (optionIndex === item.correct) button.classList.add('correct');
+      else if (optionIndex === oi) button.classList.add('wrong');
+      else button.classList.add('dim');
+    });
+
+    const isRight = oi === item.correct;
+    const explain = card.querySelector('.explain');
+    explain.hidden = false;
+    explain.classList.toggle('bad', !isRight);
+    explain.innerHTML = '<b>' + (isRight ? 'Верно.' : 'Не совсем.') + '</b> ' + item.why;
+  }
+
+  function showQuizResult() {
+    quizResult.hidden = false;
+    quizScoreEl.textContent = quizScore + ' / ' + QUESTIONS.length;
+
+    if (quizScore === QUESTIONS.length) {
+      quizVerdict.textContent = 'Идеально. Вы видите разницу между транспортом, очередью и гарантиями доставки.';
+    } else if (quizScore === QUESTIONS.length - 1) {
+      quizVerdict.textContent = 'Отлично. Один нюанс стоит перечитать — но база уверенная.';
+    } else if (quizScore >= 7) {
+      quizVerdict.textContent = 'Хорошо. Вернитесь к разделам про retry, DLQ и outbox — там ответы на оставшиеся вопросы.';
+    } else {
+      quizVerdict.textContent = 'Стоит пройти урок ещё раз. Начните с живой схемы и интеграций — так проще уложить разницу.';
+    }
+
+    progress.quiz.best = Math.max(progress.quiz.best || 0, quizScore);
+    updateProgressUI();
+  }
+
+  function renderQuiz() {
+    quizResult.hidden = true;
+    quizEl.innerHTML = QUESTIONS.map((item, qi) =>
+      '<div class="quiz-card" data-q="' + qi + '">' +
+        '<div class="quiz-num">Вопрос ' + (qi + 1) + ' из ' + QUESTIONS.length + '</div>' +
+        '<h3>' + item.q + '</h3>' +
+        '<div class="options">' +
+          item.options.map((option, oi) =>
+            '<button class="option" data-q="' + qi + '" data-o="' + oi + '">' +
+              '<span class="mark">✓</span><span>' + option + '</span>' +
+            '</button>'
+          ).join('') +
+        '</div>' +
+        '<div class="explain" hidden></div>' +
+      '</div>'
+    ).join('');
+
+    quizEntries(progress).forEach((entry) => markAnswer(entry.q, entry.o));
+    recomputeQuiz();
+    updateQuizProgress();
+    if (quizAnswered === QUESTIONS.length) showQuizResult();
+  }
+
+  quizEl.addEventListener('click', (event) => {
+    const button = event.target.closest('.option');
+    if (!button || button.disabled) return;
+
+    const qi = Number(button.dataset.q);
+    const oi = Number(button.dataset.o);
+    if (!validAnswer(qi, oi)) return;
+
+    progress.quiz.answers[String(qi)] = { o: oi, at: Date.now() };
+    markAnswer(qi, oi);
+    recomputeQuiz();
+    updateQuizProgress();
+
+    if (quizAnswered === QUESTIONS.length) {
+      showQuizResult();
+      progress.quiz.best = Math.max(progress.quiz.best || 0, quizScore);
+    }
+
+    persistProgress();
+  });
+
+  quizRestart.addEventListener('click', () => {
+    progress.quiz.answers = {};
+    progress.quiz.clearedAt = Date.now();
+    renderQuiz();
+    persistProgress();
+  });
+
+  renderQuiz();
+  initCloud();
+})();
+</script>
+</body>
+</html>
